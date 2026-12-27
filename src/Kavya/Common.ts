@@ -17,9 +17,6 @@ const KAVITA_PUBLICATION_STATUS: any = {
 	4: 'Ended',
 }
 
-//
-// Kavya Common Class & Methods
-//
 export class KavitaRequestInterceptor implements SourceInterceptor {
 	stateManager: SourceStateManager;
 	authorization: string;
@@ -30,8 +27,7 @@ export class KavitaRequestInterceptor implements SourceInterceptor {
 	}
 
 	async isServerAvailable(): Promise<boolean> {
-		await this.getAuthorizationString();
-		return this.authorization.startsWith('Bearer ');
+		try { return (await this.getAuthorizationString()).startsWith('Bearer '); } catch { return false; }
 	}
 
 	async getAuthorizationString(): Promise<string> {
@@ -47,6 +43,7 @@ export class KavitaRequestInterceptor implements SourceInterceptor {
 	}
 
 	async interceptResponse(response: Response): Promise<Response> {
+		if (response.status === 401) this.clearAuthorizationString();
 		return response;
 	}
 
@@ -68,7 +65,7 @@ export class KavitaRequestInterceptor implements SourceInterceptor {
 }
 
 export function getServerUnavailableMangaTiles() {
-	// This tile is used as a placeholder when the server is unavailable
+
 	return [
 		App.createPartialSourceManga({
 			title: 'Server',
@@ -102,7 +99,6 @@ export async function getSeriesDetails(mangaId: string, requestManager: RequestM
 	const seriesResult = typeof responses[0]?.data === 'string' ? JSON.parse(responses[0]?.data) : responses[0]?.data;
 	const metadataResult = typeof responses[1]?.data === 'string' ? JSON.parse(responses[1]?.data) : responses[1]?.data;
 
-	// exclude people tags for now
 	const tagNames = ['genres', 'tags']
 	const tagSections: TagSection[] = [];
 
@@ -134,16 +130,16 @@ export async function getSeriesDetails(mangaId: string, requestManager: RequestM
 	}
 
 	return {
-		image: `${kavitaAPI.url}/image/series-cover?seriesId=${mangaId}&apiKey=${kavitaAPI.key}`,
+		image: `${kavitaAPI.url}/image/series-cover?seriesId=${mangaId}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
 		artist: artists.join(', '),
 		author: authors.join(', '),
-		desc: metadataResult.summary.replace(/<[^>]+>/g, ''),
+		desc: (metadataResult.summary ?? '').replace(/<[^>]+>/g, ''),
 		status: KAVITA_PUBLICATION_STATUS[metadataResult.publicationStatus] ?? 'Unknown',
 		hentai: false,
 		titles: [seriesResult.name],
 		rating: seriesResult.userRating,
 		tags: tagSections,
-		//additionalInfo: Record<string, string>
+
 	};
 }
 
@@ -182,7 +178,7 @@ export async function getReadingListDetails(mangaId: string, requestManager: Req
 	}
 
 	return {
-		image: `${kavitaAPI.url}/image/readinglist-cover?readingListId=${readingListId}&apiKey=${kavitaAPI.key}`,
+		image: `${kavitaAPI.url}/image/readinglist-cover?readingListId=${readingListId}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
 		artist: artists.join(', '),
 		author: authors.join(', '),
 		desc: "",
@@ -207,10 +203,6 @@ export function searchRequestToString(searchQuery: SearchRequest): string {
 	});
 }
 
-
-//
-// Kavya Setting State Methods
-//
 export const DEFAULT_VALUES: any = {
 	kavitaAddress: 'https://demo.kavitareader.com',
 	kavitaAPIUrl: 'https://demo.kavitareader.com/api',
@@ -241,11 +233,13 @@ export async function getAuthorization(stateManager: SourceStateManager): Promis
 	});
 	const request = App.createRequest({
 		url: `${kavitaAPI.url}/Plugin/authenticate`,
-		param: `?apiKey=${kavitaAPI.key}&pluginName=Kavya`,
+		param: `?apiKey=${encodeURIComponent(kavitaAPI.key)}&pluginName=Kavya`,
 		method: 'POST'
 	});
 	const response = await manager.schedule(request, 1);
-	const token = typeof response.data === 'string' ? JSON.parse(response.data).token : undefined;
+	if (response.status < 200 || response.status >= 300) return '';
+	let token: string | undefined;
+	try { token = typeof response.data === 'string' ? JSON.parse(response.data)?.token : undefined; } catch { return ''; }
 
 	return token ? `Bearer ${token}` : '';
 }
@@ -261,7 +255,8 @@ export async function getOptions(
 	excludeUnsupportedLibrary: boolean;
 	enableRecursiveSearch: boolean;
 }> {
-	const pageSize = (await stateManager.retrieve('pageSize') as number) ?? DEFAULT_VALUES.pageSize;
+	const rawSize = Number(await stateManager.retrieve('pageSize'));
+	const pageSize = Number.isInteger(rawSize) && rawSize > 0 ? Math.min(rawSize, 200) : DEFAULT_VALUES.pageSize;
 	const showOnDeck = (await stateManager.retrieve('showOnDeck') as boolean) ?? DEFAULT_VALUES.showOnDeck;
 	const showRecentlyUpdated = (await stateManager.retrieve('showRecentlyUpdated') as boolean) ?? DEFAULT_VALUES.showRecentlyUpdated;
 	const showNewlyAdded = (await stateManager.retrieve('showNewlyAdded') as boolean) ?? DEFAULT_VALUES.showNewlyAdded;
