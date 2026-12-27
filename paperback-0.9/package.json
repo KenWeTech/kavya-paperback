@@ -1,0 +1,10 @@
+{
+  "name": "kavya-paperback-09",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "repositoryName": "KenWeTech's Extensions (0.9)",
+  "description": "Kavya for Paperback 0.9",
+  "scripts": { "build": "tsc --noEmit", "bundle": "paperback-cli bundle", "serve": "paperback-cli serve" },
+  "devDependencies": { "@paperback/toolchain": "1.0.0-alpha.95", "@paperback/types": "1.0.0-alpha.95", "typescript": "^5.9.3" }
+}
