@@ -1,12 +1,12 @@
 {
-  "buildTime": "2026-12-27T21:57:41.727Z",
+  "buildTime": "2026-12-27T22:21:47.513Z",
   "builtWith": {
     "toolchain": "1.0.0-alpha.95",
     "types": "1.0.0-alpha.95"
   },
   "repository": {
-    "name": "kavya-paperback-09",
-    "description": "Kavya for Paperback 0.9"
+    "name": "KenWeTech's Extensions (0.9)",
+    "description": "Kavya — a Kavita client extension for Paperback 0.9, originally developed by ACK72 and continued by KenWeTech."
   },
   "sources": [
     {
