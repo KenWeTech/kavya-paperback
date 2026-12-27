@@ -879,12 +879,6 @@ var _Sources = (() => {
       method: request.method
     });
   }
-  function searchRequestToString(searchQuery) {
-    return JSON.stringify({
-      title: searchQuery.title,
-      tags: searchQuery.includedTags?.map((tag) => tag.id)
-    });
-  }
   var DEFAULT_VALUES = {
     kavitaAddress: "https://demo.kavitareader.com",
     kavitaAPIUrl: "https://demo.kavitareader.com/api",
@@ -1119,7 +1113,7 @@ var _Sources = (() => {
         switch (key) {
           case "kavitaAddress":
             promises.push(stateManager.store(key, value));
-            promises.push(stateManager.store("kavitaAPIUrl", value + (value.slice(-1) === "/" ? "api" : "/api")));
+            promises.push(stateManager.store("kavitaAPIUrl", String(value).trim().replace(/\/+$/, "").replace(/\/api$/i, "") + "/api"));
             clear = true;
             break;
           case "kavitaAPIKey":
@@ -1127,7 +1121,8 @@ var _Sources = (() => {
             clear = true;
             break;
           case "pageSize":
-            const pageSize = typeof value === "string" ? parseInt(value) === 0 ? DEFAULT_VALUES.pageSize : parseInt(value) : DEFAULT_VALUES.pageSize;
+            const parsed = Number(value);
+            const pageSize = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 200) : DEFAULT_VALUES.pageSize;
             promises.push(stateManager.store(key, pageSize));
             break;
           default:
@@ -1139,164 +1134,134 @@ var _Sources = (() => {
     if (clear) interceptor.clearAuthorizationString();
   }
 
-  // src/Kavya/Search.ts
-  var KAVITA_PERSON_ROLES = {
-    "1": "other",
-    "2": "artist",
-    "3": "writers",
-    // KavitaAPI /api/series/all uses 'writers' instead of 'writer'
-    "4": "penciller",
-    "5": "inker",
-    "6": "colorist",
-    "7": "letterer",
-    "8": "coverArtist",
-    "9": "editor",
-    "10": "publisher",
-    "11": "character",
-    "12": "translators"
-    // KavitaAPI /api/series/all uses 'translators' instead of 'translator'
+  // src/Kavya/SearchCore.ts
+  var unsupported = (library) => [2, 4].includes(Number(library.type));
+  var array = (value) => {
+    if (!Array.isArray(value)) throw new Error("Kavita returned an unexpected list response.");
+    return value;
   };
-  async function searchRequest(searchQuery, metadata, requestManager, interceptor, stateManager, cacheManager) {
-    if (!await interceptor.isServerAvailable()) {
-      return App.createPagedResults({
-        results: getServerUnavailableMangaTiles()
-      });
+  var idOf = (row) => String(row.seriesId || row.id);
+  var personFields = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 29, 30, 31];
+  function filterBody(statements, combination = 1) {
+    return { statements, combination, sortOptions: { sortField: 1, isAscending: true }, limitTo: 0 };
+  }
+  async function filterSeries(request, statements, combination = 1) {
+    const found = /* @__PURE__ */ new Map();
+    const size = 1e3;
+    for (let page = 1; ; page++) {
+      const rows = array(await request(`/Series/v2?PageNumber=${page}&PageSize=${size}`, filterBody(statements, combination)));
+      const before = found.size;
+      for (const row of rows) found.set(idOf(row), row);
+      if (!rows.length || found.size === before) break;
     }
-    const kavitaAPI = await getKavitaAPI(stateManager);
-    const { enableRecursiveSearch, excludeUnsupportedLibrary, pageSize } = await getOptions(stateManager);
+    return [...found.values()];
+  }
+  async function findPerson(request, people) {
+    if (!people.length) return [];
+    const statements = [];
+    for (const person of people) {
+      const fields = person.role == null ? personFields : [17];
+      for (const field of fields) statements.push({ field, comparison: 5, value: String(person.id) });
+    }
+    return filterSeries(request, statements, 0);
+  }
+  function intersect(left, right) {
+    const ids = new Set(right.map(idOf));
+    return left.filter((row) => ids.has(idOf(row)));
+  }
+  async function findSeries(request, query, recursive, excluded) {
+    const title = (query.title ?? "").trim();
+    const tags = query.includedTags ?? [];
+    const allowed = (row) => !excluded.has(String(row.libraryId));
+    let titleRows;
+    if (title) {
+      const result = await request(`/Search/search?queryString=${encodeURIComponent(title)}&includeChapterAndFiles=false`);
+      const found = /* @__PURE__ */ new Map();
+      for (const row of result?.series ?? []) found.set(idOf(row), row);
+      if (recursive) {
+        const jobs = [];
+        for (const [category, field] of [["genres", 18], ["tags", 6]]) {
+          for (const item of result?.[category] ?? []) jobs.push(() => filterSeries(request, [{ field, comparison: 5, value: String(item.id) }]));
+        }
+        for (const person of result?.persons ?? []) jobs.push(() => findPerson(request, [person]));
+        for (let offset = 0; offset < jobs.length; offset += 8) {
+          const rows = await Promise.all(jobs.slice(offset, offset + 8).map((job) => job().catch(() => [])));
+          for (const row of rows.flat()) if (!found.has(idOf(row))) found.set(idOf(row), row);
+        }
+      }
+      titleRows = [...found.values()].filter(allowed);
+      if (!titleRows.length) return [];
+    }
+    if (!tags.length) return titleRows ?? [];
+    const statements = [];
+    for (const [category, field] of [["genres", 18], ["tags", 6]]) {
+      const ids = [...new Set(tags.filter((tag) => tag.id.startsWith(`${category}-`)).map((tag) => tag.id.slice(category.length + 1)))];
+      if (ids.length) statements.push({ field, comparison: 6, value: ids.join(",") });
+    }
+    const selectedPeople = [...new Set(tags.filter((tag) => tag.id.startsWith("people-")).map((tag) => tag.label))];
+    let results = statements.length ? await filterSeries(request, statements) : void 0;
+    if (selectedPeople.length) {
+      const people = array(await request("/Metadata/people"));
+      for (const name of selectedPeople) {
+        const matches = await findPerson(request, people.filter((person) => person.name === name));
+        results = results === void 0 ? matches : intersect(results, matches);
+        if (!results.length) break;
+      }
+    }
+    if (results === void 0) return [];
+    results = results.filter(allowed);
+    return titleRows === void 0 ? results : intersect(titleRows, results);
+  }
+  function parseResponse(status, data, path) {
+    if (status < 200 || status >= 300) {
+      if (path.startsWith("/Search/search") && status !== 401 && status !== 403 && typeof data === "string") {
+        try {
+          JSON.parse(data);
+        } catch {
+          return null;
+        }
+      }
+      throw new Error(`Kavita returned HTTP ${status} for ${path.split("?")[0]}.`);
+    }
+    if (typeof data !== "string") return data;
+    try {
+      return data.trim() ? JSON.parse(data) : null;
+    } catch {
+      if (path.startsWith("/Search/search")) return null;
+      throw new Error(`Invalid Kavita response for ${path.split("?")[0]}.`);
+    }
+  }
+  function pageResults(rows, page, size) {
+    return { items: rows.slice(page * size, (page + 1) * size), metadata: (page + 1) * size < rows.length ? { page: page + 1 } : void 0 };
+  }
+
+  // src/Kavya/Search.ts
+  async function searchRequest(query, metadata, manager, interceptor, state, cache) {
+    if (!await interceptor.isServerAvailable()) return App.createPagedResults({ results: getServerUnavailableMangaTiles() });
+    const api = await getKavitaAPI(state);
+    const options = await getOptions(state);
+    const request = async (path, body) => {
+      const makeRequest = () => App.createRequest({ url: `${api.url}${path}`, method: body === void 0 ? "GET" : "POST", ...body === void 0 ? {} : { data: JSON.stringify(body) } });
+      let response = await manager.schedule(makeRequest(), 1);
+      if (response.status === 401) {
+        interceptor.clearAuthorizationString();
+        response = await manager.schedule(makeRequest(), 1);
+      }
+      return parseResponse(response.status, response.data, path);
+    };
+    const key = JSON.stringify([api.url, api.key, options, query.title, query.includedTags?.map((tag) => [tag.id, tag.label])]);
     const page = metadata?.page ?? 0;
-    const excludeLibraryIds = [];
-    if (excludeUnsupportedLibrary) {
-      const request = App.createRequest({
-        url: `${kavitaAPI.url}/Library/libraries`,
-        method: "GET"
-      });
-      const response = await requestManager.schedule(request, 1);
-      const result2 = JSON.parse(response.data || "[]");
-      for (const library of result2) {
-        if (library.type === 2 || library.type === 4) {
-          excludeLibraryIds.push(library.id);
-        }
-      }
+    let rows = page > 0 ? cache.getCachedData(key) : void 0;
+    if (rows === void 0) {
+      const excluded = new Set(options.excludeUnsupportedLibrary ? (await request("/Library/libraries")).filter(unsupported).map((library) => String(library.id)) : []);
+      rows = await findSeries(request, query, options.enableRecursiveSearch, excluded);
+      cache.setCachedData(key, rows);
     }
-    const titleSearchIds = [];
-    const tagSearchTiles = [];
-    const titleSearchTiles = [];
-    let result = cacheManager.getCachedData(searchRequestToString(searchQuery));
-    if (result === void 0) {
-      if (typeof searchQuery.title === "string" && searchQuery.title !== "") {
-        const titleRequest = App.createRequest({
-          url: `${kavitaAPI.url}/Search/search`,
-          param: `?queryString=${encodeURIComponent(searchQuery.title)}`,
-          method: "GET"
-        });
-        const titleResponse = await requestManager.schedule(titleRequest, 1);
-        const titleResult = titleResponse.data ? JSON.parse(titleResponse.data) : { series: [], persons: [], genres: [], tags: [] };
-        for (const manga of titleResult.series) {
-          if (excludeLibraryIds.includes(manga.libraryId)) {
-            continue;
-          }
-          titleSearchIds.push(manga.seriesId);
-          titleSearchTiles.push(
-            App.createPartialSourceManga({
-              title: manga.name,
-              image: `${kavitaAPI.url}/image/series-cover?seriesId=${manga.seriesId}&apiKey=${kavitaAPI.key}`,
-              mangaId: `${manga.seriesId}`,
-              subtitle: void 0
-            })
-          );
-        }
-        if (enableRecursiveSearch) {
-          const tagNames = ["persons", "genres", "tags"];
-          for (const tagName of tagNames) {
-            for (const item of titleResult[tagName]) {
-              let titleTagRequest;
-              switch (tagName) {
-                case "persons":
-                  titleTagRequest = App.createRequest({
-                    url: `${kavitaAPI.url}/Series/all`,
-                    data: JSON.stringify({ [KAVITA_PERSON_ROLES[item.role]]: [item.id] }),
-                    method: "POST"
-                  });
-                  break;
-                default:
-                  titleTagRequest = App.createRequest({
-                    url: `${kavitaAPI.url}/Series/all`,
-                    data: JSON.stringify({ [tagName]: [item.id] }),
-                    method: "POST"
-                  });
-              }
-              const titleTagResponse = await requestManager.schedule(titleTagRequest, 1);
-              const titleTagResult = JSON.parse(titleTagResponse.data || "[]");
-              for (const manga of titleTagResult) {
-                if (!titleSearchIds.includes(manga.id)) {
-                  titleSearchIds.push(manga.id);
-                  titleSearchTiles.push(
-                    App.createPartialSourceManga({
-                      title: manga.name,
-                      image: `${kavitaAPI.url}/image/series-cover?seriesId=${manga.id}&apiKey=${kavitaAPI.key}`,
-                      mangaId: `${manga.id}`,
-                      subtitle: void 0
-                    })
-                  );
-                }
-              }
-            }
-          }
-        }
-      }
-      if (typeof searchQuery.includedTags !== "undefined") {
-        const body = {};
-        const peopleTags = [];
-        searchQuery.includedTags.forEach(async (tag) => {
-          switch (tag.id.split("-")[0]) {
-            case "people":
-              peopleTags.push(tag.label);
-              break;
-            default:
-              body[tag.id.split("-")[0] ?? ""] = body[tag.id.split("-")[0] ?? ""] ?? [];
-              body[tag.id.split("-")[0] ?? ""].push(parseInt(tag.id.split("-")[1] ?? "0"));
-          }
-        });
-        const peopleRequest = App.createRequest({
-          url: `${kavitaAPI.url}/Metadata/people`,
-          method: "GET"
-        });
-        const peopleResponse = await requestManager.schedule(peopleRequest, 1);
-        const peopleResult = JSON.parse(peopleResponse.data || "[]");
-        for (const people of peopleResult) {
-          if (peopleTags.includes(people.name)) {
-            body[KAVITA_PERSON_ROLES[people.role]] = body[KAVITA_PERSON_ROLES[people.role]] ?? [];
-            body[KAVITA_PERSON_ROLES[people.role]].push(people.id);
-          }
-        }
-        const tagRequst = App.createRequest({
-          url: `${kavitaAPI.url}/Series/all`,
-          data: JSON.stringify(body),
-          method: "POST"
-        });
-        const tagResponse = await requestManager.schedule(tagRequst, 1);
-        const tagResult = JSON.parse(tagResponse.data || "[]");
-        for (const manga of tagResult) {
-          tagSearchTiles.push(
-            App.createPartialSourceManga({
-              title: manga.name,
-              image: `${kavitaAPI.url}/image/series-cover?seriesId=${manga.id}&apiKey=${kavitaAPI.key}`,
-              mangaId: `${manga.id}`,
-              subtitle: void 0
-            })
-          );
-        }
-      }
-      result = tagSearchTiles.length > 0 && titleSearchTiles.length > 0 ? tagSearchTiles.filter((value) => titleSearchTiles.some((target) => target.image === value.image)) : titleSearchTiles.concat(tagSearchTiles);
-      cacheManager.setCachedData(searchRequestToString(searchQuery), result);
-    }
-    result = result.slice(page * pageSize, (page + 1) * pageSize);
-    metadata = result.length === 0 ? void 0 : { page: page + 1 };
-    return App.createPagedResults({
-      results: result,
-      metadata
-    });
+    const result = pageResults(rows, page, options.pageSize);
+    return App.createPagedResults({ results: result.items.map((row) => {
+      const id = idOf(row);
+      return App.createPartialSourceManga({ mangaId: String(id), title: row.name ?? row.seriesName, subtitle: void 0, image: `${api.url}/image/series-cover?seriesId=${id}&apiKey=${encodeURIComponent(api.key)}` });
+    }), metadata: result.metadata });
   }
 
   // src/Kavya/CacheManager.ts
