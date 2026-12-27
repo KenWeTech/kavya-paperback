@@ -24,7 +24,10 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: paperback-08
-          path: bundles/
+          path: |
+            bundles/Kavya/
+            bundles/versioning.json
+          if-no-files-found: error
   native:
     runs-on: ubuntu-latest
     steps:
@@ -51,7 +54,10 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: paperback-09
-          path: paperback-0.9/bundles/
+          path: |
+            paperback-0.9/bundles/Kavya/
+            paperback-0.9/bundles/versioning.json
+          if-no-files-found: error
   publish:
     needs: [legacy, native]
     if: ${{ always() && !cancelled() && (needs.legacy.result == 'success' || needs.native.result == 'success') }}
@@ -78,17 +84,18 @@ jobs:
             rm -rf pages/Kavya
             cp -a legacy/Kavya pages/Kavya
             cp -a legacy/versioning.json pages/versioning.json
-            if [ ! -f pages/index.html ]; then
-              cp -a legacy/index.html pages/index.html
-            fi
           fi
           if [ -d native ]; then
             mkdir -p pages/0.9
             rm -rf pages/0.9/Kavya
             cp -a native/Kavya pages/0.9/Kavya
             cp -a native/versioning.json pages/0.9/versioning.json
-            cp -a native/index.html pages/0.9/index.html
           fi
+          for homepage in pages/index.html pages/0.9/index.html; do
+            if [ ! -f "$homepage" ]; then
+              echo "::warning::Missing custom homepage: $homepage. Restore it on gh-pages."
+            fi
+          done
           touch pages/.nojekyll
       - name: Publish
         working-directory: pages
