@@ -49,6 +49,18 @@ jobs:
         working-directory: paperback-0.9
       - run: npm run bundle
         working-directory: paperback-0.9
+      - name: Set native repository display information
+        working-directory: paperback-0.9
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const project = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const file = 'bundles/versioning.json';
+          const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+          manifest.repository.name = project.repositoryName || "KenWeTech's Extensions (0.9)";
+          manifest.repository.description = 'Kavya — a Kavita client extension for Paperback 0.9, originally developed by ACK72 and continued by KenWeTech.';
+          fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
+          JS
       - run: test -s bundles/versioning.json && test -s bundles/Kavya/index.js && test -s bundles/Kavya/info.json && test -s bundles/Kavya/static/icon.png
         working-directory: paperback-0.9
       - uses: actions/upload-artifact@v6
