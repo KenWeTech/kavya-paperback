@@ -5,6 +5,7 @@ tmp
 
 #compiled sources
 package-lock.json
+!paperback-0.9/package-lock.json
 reference
 coverage
 docs
