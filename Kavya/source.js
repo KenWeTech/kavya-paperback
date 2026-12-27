@@ -1321,7 +1321,7 @@ var _Sources = (() => {
     return a.volume === 0 || b.volume === 0 ? b.volume - a.volume : a.volume - b.volume;
   };
   var KavyaInfo = {
-    version: "1.3.6-fix",
+    version: "1.3.8",
     name: "Kavya",
     icon: "icon.png",
     author: "KenWeTech",
@@ -1382,15 +1382,14 @@ var _Sources = (() => {
           const progress = rlItem.pagesRead === 0 ? "" : rlItem.pagesTotal === rlItem.pagesRead ? "\xB7 Read" : `\xB7 Reading ${rlItem.pagesRead} page`;
           const item = {
             id: `${rlItem.chapterId}`,
-            mangaId: rlItem.seriesId,
+            mangaId,
             chapNum: rlItem.order + 1,
             name: `${rlItem.seriesName} #${rlItem.chapterNumber}`,
             time: new Date(rlItem.releaseDate),
             group: `${rlItem.isSpecial ? "Specials \xB7 " : ""}${rlItem.pagesTotal} pages ${progress}`,
             _index: rlItem.order
           };
-          if (rlItem.isSpecial) specials.push(item);
-          else chapters.push(item);
+          chapters.push(item);
         }
       } else {
         const request = App.createRequest({
@@ -1411,14 +1410,11 @@ var _Sources = (() => {
               id: `${chapter.id}`,
               mangaId,
               chapNum: chapter.number === "-100000" ? 1 : chapter.isSpecial ? j++ : parseFloat(chapter.number),
-              // chapter.number is 0 when it's a special
               name: chapter.isSpecial ? title : name,
               time: new Date(chapter.releaseDate === "0001-01-01T00:00:00" ? chapter.created : chapter.releaseDate),
               volume: chapter.isSpecial ? 0 : volume.name === "-100000" ? 0 : parseFloat(volume.name),
-              // assign both special and chapters w/o volumes w/ volume 0 as it's hidden by paperback
               group: `${chapter.isSpecial ? "Specials \xB7 " : ""}${chapter.pages} pages ${progress}`,
               _index: i++
-              // sortIndex is unused, as it seems to have an issue when changing the sort order
             };
             if (chapter.isSpecial) specials.push(item);
             else chapters.push(item);
@@ -1444,7 +1440,7 @@ var _Sources = (() => {
       const result = typeof response.data === "string" ? JSON.parse(response.data) : response.data;
       const pages = [];
       for (let i = 0; i < result.pages; i++) {
-        pages.push(`FAKE*/${i}?*REAL*${kavitaAPI.url}/Reader/image?chapterId=${chapterId}&page=${i}&apiKey=${kavitaAPI.key}&extractPdf=true`);
+        pages.push(`FAKE*/${i}?*REAL*${kavitaAPI.url}/Reader/image?chapterId=${chapterId}&page=${i}&apiKey=${encodeURIComponent(kavitaAPI.key)}&extractPdf=true`);
       }
       return App.createChapterDetails({
         id: chapterId,
@@ -1469,9 +1465,10 @@ var _Sources = (() => {
       const libraryResponse = await this.requestManager.schedule(libraryRequest, 1);
       const libraryResult = JSON.parse(libraryResponse.data || "[]");
       for (const library of libraryResult) {
-        if (excludeUnsupportedLibrary && library.type === 2) continue;
-        includeLibraryIds.push(library.id);
+        if (excludeUnsupportedLibrary && (library.type === 2 || library.type === 4)) continue;
+        includeLibraryIds.push(String(library.id));
       }
+      if (!includeLibraryIds.length) return [];
       const tagNames = ["genres", "people", "tags"];
       const tagSections = [];
       const promises = [];
@@ -1484,14 +1481,14 @@ var _Sources = (() => {
         promises.push(
           this.requestManager.schedule(request, 1).then((response) => {
             const result = JSON.parse(response.data || "[]");
-            const names = [];
+            const names = /* @__PURE__ */ new Set();
             const tags = [];
             result.forEach(async (item) => {
               switch (tagName) {
                 case "people":
-                  if (!names.includes(item.name)) {
-                    names.push(item.name);
-                    tags.push(App.createTag({ id: `${tagName}-${item.role}.${item.id}`, label: item.name }));
+                  if (!names.has(item.name)) {
+                    names.add(item.name);
+                    tags.push(App.createTag({ id: `${tagName}-${item.id}`, label: item.name }));
                   }
                   break;
                 default:
@@ -1524,7 +1521,7 @@ var _Sources = (() => {
       }
       const kavitaAPI = await getKavitaAPI(this.stateManager);
       const { showOnDeck, showRecentlyUpdated, showNewlyAdded, showReadingLists, excludeUnsupportedLibrary } = await getOptions(this.stateManager);
-      const pageSize = (await getOptions(this.stateManager)).pageSize / 2;
+      const pageSize = Math.max(1, Math.floor((await getOptions(this.stateManager)).pageSize / 2));
       const sections = [];
       if (showOnDeck) {
         sections.push(App.createHomeSection({
@@ -1566,7 +1563,7 @@ var _Sources = (() => {
       const result = JSON.parse(response.data || "[]");
       const excludeLibraryIds = [];
       for (const library of result) {
-        if (excludeUnsupportedLibrary && library.type === 2) {
+        if (excludeUnsupportedLibrary && (library.type === 2 || library.type === 4)) {
           excludeLibraryIds.push(library.id);
           continue;
         }
@@ -1617,28 +1614,28 @@ var _Sources = (() => {
         promises.push(
           this.requestManager.schedule(request2, 1).then((response2) => {
             const result2 = JSON.parse(response2.data || "[]");
-            this.cacheManager.setCachedData(reqeustToString(request2), result2);
+            this.cacheManager.setCachedData(JSON.stringify([kavitaAPI.key, reqeustToString(request2)]), result2);
             const tiles = [];
             for (const series of result2) {
-              if (excludeUnsupportedLibrary && excludeLibraryIds.includes(series.libraryId)) continue;
+              if (excludeUnsupportedLibrary && excludeLibraryIds.some((id2) => String(id2) === String(series.libraryId))) continue;
               if (isReadingList) {
                 tiles.push(App.createPartialSourceManga({
                   title: series[title],
-                  image: `${kavitaAPI.url}/Image/readinglist-cover?readingListId=${series[id]}&apiKey=${kavitaAPI.key}`,
+                  image: `${kavitaAPI.url}/Image/readinglist-cover?readingListId=${series[id]}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
                   mangaId: `rl-${series[id]}`,
                   subtitle: void 0
                 }));
               } else {
                 tiles.push(App.createPartialSourceManga({
                   title: series[title],
-                  image: `${kavitaAPI.url}/image/series-cover?seriesId=${series[id]}&apiKey=${kavitaAPI.key}`,
+                  image: `${kavitaAPI.url}/image/series-cover?seriesId=${series[id]}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
                   mangaId: `${series[id]}`,
                   subtitle: void 0
                 }));
               }
             }
-            section.items = tiles;
-            if (tiles.length === pageSize) section.containsMoreItems = true;
+            section.items = isReadingList || section.id === "recentlyupdated" ? tiles.slice(0, pageSize) : tiles;
+            if (isReadingList ? result2.length > pageSize : result2.length >= pageSize) section.containsMoreItems = true;
             sectionCallback(section);
           })
         );
@@ -1655,6 +1652,11 @@ var _Sources = (() => {
         case "ondeck":
           apiPath = `${kavitaAPI.url}/Series/on-deck?PageNumber=${page}&PageSize=${pageSize}`;
           checkLibraryId = true;
+          break;
+        case "readinglists":
+          apiPath = `${kavitaAPI.url}/ReadingList/lists`;
+          title = "title";
+          useBuiltInCache = true;
           break;
         case "recentlyupdated":
           apiPath = `${kavitaAPI.url}/Series/recently-updated-series`;
@@ -1683,14 +1685,14 @@ var _Sources = (() => {
       });
       let result;
       if (useBuiltInCache) {
-        result = this.cacheManager.getCachedData(reqeustToString(request));
+        result = this.cacheManager.getCachedData(JSON.stringify([kavitaAPI.key, reqeustToString(request)]));
       }
       if (result === void 0) {
         const response = await this.requestManager.schedule(request, 1);
         result = JSON.parse(response.data || "[]");
       }
       if (useBuiltInCache) {
-        this.cacheManager.setCachedData(reqeustToString(request), result);
+        this.cacheManager.setCachedData(JSON.stringify([kavitaAPI.key, reqeustToString(request)]), result);
         result = result.slice((page - 1) * pageSize, page * pageSize);
       }
       if (checkLibraryId) {
@@ -1701,20 +1703,20 @@ var _Sources = (() => {
         const libraryResponse = await this.requestManager.schedule(libraryRequest, 1);
         const libraryResult = JSON.parse(libraryResponse.data || "[]");
         for (const library of libraryResult) {
-          if (library.type === 2) excludeLibraryIds.push(library.id);
+          if (library.type === 2 || library.type === 4) excludeLibraryIds.push(library.id);
         }
       }
       const tiles = [];
       for (const series of result) {
-        if (checkLibraryId && excludeUnsupportedLibrary && excludeLibraryIds.includes(series.libraryId)) continue;
+        if (checkLibraryId && excludeUnsupportedLibrary && excludeLibraryIds.some((id2) => String(id2) === String(series.libraryId))) continue;
         tiles.push(App.createPartialSourceManga({
           title: series[title],
-          image: `${kavitaAPI.url}/image/series-cover?seriesId=${series[id]}&apiKey=${kavitaAPI.key}`,
-          mangaId: `${series[id]}`,
+          image: homepageSectionId === "readinglists" ? `${kavitaAPI.url}/Image/readinglist-cover?readingListId=${series[id]}&apiKey=${encodeURIComponent(kavitaAPI.key)}` : `${kavitaAPI.url}/image/series-cover?seriesId=${series[id]}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
+          mangaId: homepageSectionId === "readinglists" ? `rl-${series[id]}` : `${series[id]}`,
           subtitle: void 0
         }));
       }
-      metadata = tiles.length === 0 ? void 0 : { page };
+      metadata = result.length < pageSize ? void 0 : { page };
       return App.createPagedResults({
         results: tiles,
         metadata
@@ -1722,6 +1724,20 @@ var _Sources = (() => {
     }
     async getMangaProgress(mangaId) {
       const kavitaAPI = await getKavitaAPI(this.stateManager);
+      if (mangaId.startsWith("rl-")) {
+        const response2 = await this.requestManager.schedule(App.createRequest({ url: `${kavitaAPI.url}/ReadingList/items`, param: `?readingListId=${mangaId.slice(3)}`, method: "GET" }), 1);
+        if (response2.status < 200 || response2.status >= 300) return void 0;
+        const rows = JSON.parse(response2.data || "[]").sort((a, b) => a.order - b.order);
+        let lastReadChapterNumber2 = 0;
+        let lastReadTime2 = /* @__PURE__ */ new Date(0);
+        for (const row of rows) {
+          if (row.pagesTotal <= 0 || row.pagesRead !== row.pagesTotal) break;
+          lastReadChapterNumber2 = row.order + 1;
+          const time = new Date(row.lastReadingProgressUtc ?? 0);
+          if (!isNaN(time.getTime())) lastReadTime2 = time;
+        }
+        return App.createMangaProgress({ mangaId, lastReadChapterNumber: lastReadChapterNumber2, lastReadVolumeNumber: 0, trackedListName: "Kavita", lastReadTime: lastReadTime2 });
+      }
       const request = App.createRequest({
         url: `${kavitaAPI.url}/Series/volumes`,
         param: `?seriesId=${mangaId}`,
@@ -1737,7 +1753,7 @@ var _Sources = (() => {
             chapNum: parseFloat(chapter.number),
             volume: volume.number,
             time: new Date(chapter.lastReadingProgressUtc),
-            read: chapter.pagesRead === chapter.pages,
+            read: chapter.pages > 0 && chapter.pagesRead === chapter.pages,
             _index: i++
           };
           if (!chapter.isSpecial) chapters.push(item);
@@ -1760,11 +1776,13 @@ var _Sources = (() => {
         mangaId,
         lastReadChapterNumber,
         lastReadVolumeNumber,
-        trackedListName: "TEST",
+        trackedListName: "Kavita",
         lastReadTime
       });
     }
     async getMangaProgressManagementForm(mangaId) {
+      if (mangaId.startsWith("rl-")) return App.createDUIForm({ sections: async () => [], onSubmit: async () => {
+      } });
       return App.createDUIForm({
         sections: async () => {
           const kavitaAPI = await getKavitaAPI(this.stateManager);
@@ -1844,6 +1862,7 @@ var _Sources = (() => {
             method: "GET"
           });
           const chapterResponse = await this.requestManager.schedule(chapterRequest, 1);
+          if (chapterResponse.status < 200 || chapterResponse.status >= 300) throw new Error("Could not retrieve chapter.");
           const chapterResult = JSON.parse(chapterResponse?.data || "{}");
           const progressRequest = App.createRequest({
             url: `${kavitaAPI.url}/Reader/progress`,
@@ -1857,7 +1876,7 @@ var _Sources = (() => {
             method: "POST"
           });
           const progressResponse = await this.requestManager.schedule(progressRequest, 1);
-          if (progressResponse.status < 400) {
+          if (progressResponse.status >= 200 && progressResponse.status < 300) {
             await actionQueue.discardChapterReadAction(readAction);
           } else {
             await actionQueue.retryChapterReadAction(readAction);
