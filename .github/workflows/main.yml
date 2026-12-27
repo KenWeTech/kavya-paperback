@@ -12,8 +12,8 @@ jobs:
   legacy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install
@@ -21,25 +21,34 @@ jobs:
       - run: npm run build
       - run: npm run bundle
       - run: test -s bundles/versioning.json && test -s bundles/Kavya/source.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: paperback-08
           path: bundles/
   native:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: paperback-0.9
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Verify native source files
+        run: |
+          for file in paperback-0.9/package.json paperback-0.9/package-lock.json paperback-0.9/tsconfig.json paperback-0.9/src/Kavya/main.ts paperback-0.9/src/Kavya/client.ts paperback-0.9/src/Kavya/forms.ts paperback-0.9/src/Kavya/pbconfig.ts paperback-0.9/src/Kavya/static/icon.png src/Kavya/SearchCore.ts; do
+            if [ ! -s "$file" ]; then
+              echo "::error file=$file::Missing required source file. Commit the complete paperback-0.9 folder and shared SearchCore.ts to main."
+              exit 1
+            fi
+          done
       - run: npm ci
+        working-directory: paperback-0.9
       - run: npm run build
+        working-directory: paperback-0.9
       - run: npm run bundle
+        working-directory: paperback-0.9
       - run: test -s bundles/versioning.json && test -s bundles/Kavya/index.js && test -s bundles/Kavya/info.json && test -s bundles/Kavya/static/icon.png
-      - uses: actions/upload-artifact@v4
+        working-directory: paperback-0.9
+      - uses: actions/upload-artifact@v6
         with:
           name: paperback-09
           path: paperback-0.9/bundles/
@@ -48,16 +57,16 @@ jobs:
     if: ${{ always() && !cancelled() && (needs.legacy.result == 'success' || needs.native.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: gh-pages
           path: pages
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: needs.legacy.result == 'success'
         with:
           name: paperback-08
           path: legacy
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: needs.native.result == 'success'
         with:
           name: paperback-09
