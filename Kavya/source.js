@@ -1292,32 +1292,16 @@ var _Sources = (() => {
   // src/Kavya/CacheManager.ts
   var CacheManager = class {
     constructor() {
-      this.cachedData = {};
+      this.data = /* @__PURE__ */ new Map();
     }
-    getHash(str) {
-      let hash = 0;
-      let chr;
-      for (let i = 0; i < str.length; i++) {
-        chr = str.charCodeAt(i);
-        hash = (hash << 5) - hash + chr;
-        hash |= 0;
-      }
-      return hash;
+    getCachedData(key) {
+      const now = Date.now();
+      for (const [id, entry] of this.data) if (now - entry.time >= 18e4) this.data.delete(id);
+      return this.data.get(key)?.value;
     }
-    getCachedData(str) {
-      const time = /* @__PURE__ */ new Date();
-      const key = this.getHash(str);
-      this.cachedData = Object.fromEntries(
-        Object.entries(this.cachedData).filter(
-          ([_, value]) => 0 < time.getTime() - value.time.getTime() && time.getTime() - value.time.getTime() < 180 * 1e3
-        )
-      );
-      return this.cachedData[key]?.data;
-    }
-    setCachedData(str, data) {
-      const hash = this.getHash(str);
-      let cacheTime = this.cachedData[hash]?.time ?? /* @__PURE__ */ new Date();
-      this.cachedData[hash] = { time: cacheTime, data };
+    setCachedData(key, value) {
+      this.data.set(key, { time: Date.now(), value });
+      if (this.data.size > 100) this.data.delete(this.data.keys().next().value);
     }
   };
 
