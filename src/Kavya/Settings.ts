@@ -7,8 +7,6 @@ import {
 	KavitaRequestInterceptor
 } from './Common';
 
-/* UI definition */
-// NOTE: Submitted data won't be tested
 export const serverSettingsMenu = (
 	stateManager: SourceStateManager,
 	interceptor: KavitaRequestInterceptor
@@ -200,7 +198,7 @@ export async function setStateData(stateManager: SourceStateManager, interceptor
 			switch (key) {
 				case 'kavitaAddress':
 					promises.push(stateManager.store(key, value));
-					promises.push(stateManager.store('kavitaAPIUrl', value + (value.slice(-1) === '/' ? 'api' : '/api')));
+					promises.push(stateManager.store('kavitaAPIUrl', String(value).trim().replace(/\/+$/, '').replace(/\/api$/i, '') + '/api'));
 					clear = true;
 					break;
 				case 'kavitaAPIKey':
@@ -208,7 +206,8 @@ export async function setStateData(stateManager: SourceStateManager, interceptor
 					clear = true;
 					break;
 				case 'pageSize':
-					const pageSize = typeof value === 'string' ? parseInt(value) === 0 ? DEFAULT_VALUES.pageSize : parseInt(value) : DEFAULT_VALUES.pageSize;
+					const parsed = Number(value);
+					const pageSize = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 200) : DEFAULT_VALUES.pageSize;
 					promises.push(stateManager.store(key, pageSize));
 					break;
 				default:
