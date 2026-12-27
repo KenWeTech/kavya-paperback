@@ -743,8 +743,11 @@ var _Sources = (() => {
       this.authorization = "";
     }
     async isServerAvailable() {
-      await this.getAuthorizationString();
-      return this.authorization.startsWith("Bearer ");
+      try {
+        return (await this.getAuthorizationString()).startsWith("Bearer ");
+      } catch {
+        return false;
+      }
     }
     async getAuthorizationString() {
       if (this.authorization === "") {
@@ -756,6 +759,7 @@ var _Sources = (() => {
       this.authorization = "";
     }
     async interceptResponse(response) {
+      if (response.status === 401) this.clearAuthorizationString();
       return response;
     }
     async interceptRequest(request) {
@@ -822,16 +826,15 @@ var _Sources = (() => {
       authors.push(writer.name);
     }
     return {
-      image: `${kavitaAPI.url}/image/series-cover?seriesId=${mangaId}&apiKey=${kavitaAPI.key}`,
+      image: `${kavitaAPI.url}/image/series-cover?seriesId=${mangaId}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
       artist: artists.join(", "),
       author: authors.join(", "),
-      desc: metadataResult.summary.replace(/<[^>]+>/g, ""),
+      desc: (metadataResult.summary ?? "").replace(/<[^>]+>/g, ""),
       status: KAVITA_PUBLICATION_STATUS[metadataResult.publicationStatus] ?? "Unknown",
       hentai: false,
       titles: [seriesResult.name],
       rating: seriesResult.userRating,
       tags: tagSections
-      //additionalInfo: Record<string, string>
     };
   }
   async function getReadingListDetails(mangaId, requestManager, stateManager) {
@@ -860,7 +863,7 @@ var _Sources = (() => {
       authors.push(writer.name);
     }
     return {
-      image: `${kavitaAPI.url}/image/readinglist-cover?readingListId=${readingListId}&apiKey=${kavitaAPI.key}`,
+      image: `${kavitaAPI.url}/image/readinglist-cover?readingListId=${readingListId}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
       artist: artists.join(", "),
       author: authors.join(", "),
       desc: "",
@@ -907,15 +910,22 @@ var _Sources = (() => {
     });
     const request = App.createRequest({
       url: `${kavitaAPI.url}/Plugin/authenticate`,
-      param: `?apiKey=${kavitaAPI.key}&pluginName=Kavya`,
+      param: `?apiKey=${encodeURIComponent(kavitaAPI.key)}&pluginName=Kavya`,
       method: "POST"
     });
     const response = await manager.schedule(request, 1);
-    const token = typeof response.data === "string" ? JSON.parse(response.data).token : void 0;
+    if (response.status < 200 || response.status >= 300) return "";
+    let token;
+    try {
+      token = typeof response.data === "string" ? JSON.parse(response.data)?.token : void 0;
+    } catch {
+      return "";
+    }
     return token ? `Bearer ${token}` : "";
   }
   async function getOptions(stateManager) {
-    const pageSize = await stateManager.retrieve("pageSize") ?? DEFAULT_VALUES.pageSize;
+    const rawSize = Number(await stateManager.retrieve("pageSize"));
+    const pageSize = Number.isInteger(rawSize) && rawSize > 0 ? Math.min(rawSize, 200) : DEFAULT_VALUES.pageSize;
     const showOnDeck = await stateManager.retrieve("showOnDeck") ?? DEFAULT_VALUES.showOnDeck;
     const showRecentlyUpdated = await stateManager.retrieve("showRecentlyUpdated") ?? DEFAULT_VALUES.showRecentlyUpdated;
     const showNewlyAdded = await stateManager.retrieve("showNewlyAdded") ?? DEFAULT_VALUES.showNewlyAdded;
