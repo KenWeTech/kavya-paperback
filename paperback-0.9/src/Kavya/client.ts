@@ -1,3 +1,4 @@
+import type { Request } from '@paperback/types';
 import { parseResponse } from '../../../src/Kavya/SearchCore';
 export const defaults = { kavitaAddress: 'https://demo.kavitareader.com', pageSize: 40, showOnDeck: true, showRecentlyUpdated: true, showNewlyAdded: true, showReadingLists: true, excludeUnsupportedLibrary: false, enableRecursiveSearch: false };
 export type Options = typeof defaults;
@@ -33,6 +34,11 @@ export class Client {
         }
         throw new Error('Kavita authorization failed.');
     };
+    async book(id: string, format: 'epub' | 'pdf'): Promise<Request> {
+        const url = server(), key = apiKey(), chapterId = encodeURIComponent(id);
+        const path = format === 'pdf' ? `/Reader/pdf?chapterId=${chapterId}&extractPdf=false&apiKey=${encodeURIComponent(key)}` : `/Download/chapter?chapterId=${chapterId}`;
+        return { url: url + path, method: 'GET', headers: { Authorization: `Bearer ${await this.token(url, key)}` } };
+    }
     cover(id: string) { const list = id.startsWith('rl-'); return `${server()}/Image/${list ? 'readinglist-cover?readingListId=' + id.slice(3) : 'series-cover?seriesId=' + id}&apiKey=${encodeURIComponent(apiKey())}`; }
     image(id: string, page: number) { return `${server()}/Reader/image?chapterId=${encodeURIComponent(id)}&page=${page}&apiKey=${encodeURIComponent(apiKey())}&extractPdf=true`; }
 }
