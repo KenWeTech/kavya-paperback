@@ -1,39 +1,93 @@
+name: Bundle and Publish Sources
 on:
   push:
-    branches:
-      - main
-  pull_request:
-    types: [closed]
-    branches:
-      - main
-
-name: Bundle and Publish Sources
-
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: kavya-pages
+  cancel-in-progress: false
 jobs:
-  build:
-    name: Bundle and Publish Sources
+  legacy:
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [22.x] # Updated to stable Node 22 to bypass Node 20 deprecation
-
     steps:
-      - name: Checkout Branch
-        uses: actions/checkout@v4 # Updated from v2 to v4
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v4 # Updated from v1 to v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-
+          node-version: 22
       - run: npm install
+      - run: npm test
+      - run: npm run build
       - run: npm run bundle
-
-      - name: Deploy
-        uses: s0/git-publish-subdir-action@master
-        env:
-          REPO: self
-          BRANCH: gh-pages
-          FOLDER: bundles
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: test -s bundles/versioning.json && test -s bundles/Kavya/source.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paperback-08
+          path: bundles/
+  native:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: paperback-0.9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: npm run bundle
+      - run: test -s bundles/versioning.json && test -s bundles/Kavya/index.js && test -s bundles/Kavya/info.json && test -s bundles/Kavya/static/icon.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paperback-09
+          path: paperback-0.9/bundles/
+  publish:
+    needs: [legacy, native]
+    if: ${{ always() && !cancelled() && (needs.legacy.result == 'success' || needs.native.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+      - uses: actions/download-artifact@v4
+        if: needs.legacy.result == 'success'
+        with:
+          name: paperback-08
+          path: legacy
+      - uses: actions/download-artifact@v4
+        if: needs.native.result == 'success'
+        with:
+          name: paperback-09
+          path: native
+      - name: Merge feeds
+        run: |
+          set -euo pipefail
+          if [ -d legacy ]; then
+            rm -rf pages/Kavya
+            cp -a legacy/Kavya pages/Kavya
+            cp -a legacy/versioning.json pages/versioning.json
+            if [ ! -f pages/index.html ]; then
+              cp -a legacy/index.html pages/index.html
+            fi
+          fi
+          if [ -d native ]; then
+            mkdir -p pages/0.9
+            rm -rf pages/0.9/Kavya
+            cp -a native/Kavya pages/0.9/Kavya
+            cp -a native/versioning.json pages/0.9/versioning.json
+            cp -a native/index.html pages/0.9/index.html
+          fi
+          touch pages/.nojekyll
+      - name: Publish
+        working-directory: pages
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publish Kavya extension feeds'
+            git push origin gh-pages
+          fi
