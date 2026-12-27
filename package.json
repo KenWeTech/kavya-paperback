@@ -1,34 +1,34 @@
 {
-	"name": "extensions-main",
-	"repositoryName": "KenWeTech's Extensions",
-	"version": "1.3.6-fix",
-	"description": "KenWeTech's Fork of the Paperback extension repository",
-	"main": "index.js",
-	"scripts": {
-		"start": "tsc && node dist/api.js",
-		"build": "tsc",
-		"test": "node_modules/.bin/mocha --timeout 300000 -r ts-node/register src/**/*.test.ts",
-		"coverage": "nyc -r lcov -e .ts -x \"*.test.ts\" npm run test",
-		"bundle": "paperback bundle",
-		"serve": "paperback serve"
-	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/KenWeTech/kavya-paperback.git"
-	},
-	"author": "KenWeTech",
-	"license": "BSD-2-Clause",
-	"devDependencies": {
-		"@typescript-eslint/eslint-plugin": "^5.62.0",
-		"@typescript-eslint/parser": "^5.62.0",
-		"eslint": "^7.32.0",
-		"eslint-plugin-modules-newline": "^0.0.6",
-		"mocha": "^10.4.0",
-		"ts-node": "^10.9.2",
-		"typescript": "^4.9.5"
-	},
-	"dependencies": {
-		"@paperback/toolchain": "^0.8.0-alpha.47",
-		"@paperback/types": "^0.8.0-alpha.47"
-	}
+  "name": "extensions-main",
+  "repositoryName": "KenWeTech's Extensions",
+  "version": "1.3.8",
+  "description": "KenWeTech's Fork of the Paperback extension repository",
+  "main": "index.js",
+  "scripts": {
+    "start": "tsc && node dist/api.js",
+    "build": "tsc",
+    "test": "node --test -r ts-node/register tests/*.test.cjs",
+    "coverage": "nyc -r lcov -e .ts -x \"*.test.ts\" npm run test",
+    "bundle": "paperback bundle",
+    "serve": "paperback serve"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KenWeTech/kavya-paperback.git"
+  },
+  "author": "KenWeTech",
+  "license": "BSD-2-Clause",
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^5.62.0",
+    "@typescript-eslint/parser": "^5.62.0",
+    "eslint": "^7.32.0",
+    "eslint-plugin-modules-newline": "^0.0.6",
+    "mocha": "^10.4.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^4.9.5"
+  },
+  "dependencies": {
+    "@paperback/toolchain": "0.8.7",
+    "@paperback/types": "0.8.7"
+  }
 }
