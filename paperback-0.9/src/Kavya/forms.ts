@@ -21,9 +21,9 @@ export class SearchForm extends AdvancedSearchForm {
     private selected: SearchTag[];
     constructor(private groups: TagGroup[], metadata?: Filters) { super(); this.selected = metadata?.tags ?? []; }
     override getSections(): FormSectionElement<unknown>[] {
-        return this.groups.map(group => Section({ id: group.id, header: group.title }, [SelectRow(group.id, {
+        return this.groups.filter(group => group.tags.length > 0).map(group => Section({ id: group.id, header: group.title }, [SelectRow(group.id, {
             title: group.title, value: this.selected.filter(tag => tag.id.startsWith(group.id + '-')).map(tag => tag.id),
-            options: group.tags.map(tag => ({ id: tag.id, title: tag.label })), minItemCount: 0, maxItemCount: group.tags.length,
+            layout: 'list', items: group.tags.map(tag => ({ id: tag.id, title: tag.label })), minItemCount: 0, maxItemCount: group.tags.length,
             onValueChange: closureSelector(this, group.id, async value => { const ids = new Set(value); this.selected = this.selected.filter(tag => !tag.id.startsWith(group.id + '-')).concat(group.tags.filter(tag => ids.has(tag.id))); }),
         })]));
     }
