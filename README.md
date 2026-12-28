@@ -1,15 +1,18 @@
-### This is a personal fork to fix an error I encountered when adding a new comic/manga for tracking. It resulted in no search results and an error message, leaving you unable to track what you bookmarked, which is required for syncing read status. This error occurred after updating Kavita past v.0.8.8.3 (I personally noticed it on version v0.9.0.2). I also included the Reading List support that has been stuck in limbo on the main repo since last year.
+### About this fork
 
-This fork also includes updated Kavita search support and separate extensions for Paperback 0.8 and 0.9.
+I originally started this personal fork to fix a tracking issue I encountered after updating Kavita past v0.8.8.3 (I first noticed it on v0.9.0.2). Searching for a newly bookmarked comic or manga when setting up tracking returned no results, preventing reading progress from syncing with Kavita. I also integrated Reading List support that had been pending in the original repository.
+
+With development of the original extension having stalled, this fork has grown into an ongoing continuation of Kavya. It now includes fixes for newer Kavita releases, improved search and tracking, continued support for Paperback 0.8, and a native Paperback 0.9 extension with EPUB reading, Smart Filters and Kavita Collections in Discover.
+
+Kavya was originally developed by [ACK72 (aitopu34)](https://github.com/ACK72). This fork is maintained by [KenWeTech](https://github.com/KenWeTech) to continue development of the [original Kavya project](https://github.com/ACK72/kavya-paperback).
 
 ##### My themes for Paperback are available here: [`https://github.com/KenWeTech/themes-paperback`](https://github.com/KenWeTech/themes-paperback)
 
 -----
 
-# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.8-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.0_(PB_0.9)-blue.svg)
-Kavya, A [Kavita](https://www.kavitareader.com/) client extension, for [Paperback](https://paperback.moe/)
+# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.8-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.8_(PB_0.9)-blue.svg)
 
-
+Kavya, a [Kavita](https://www.kavitareader.com/) client extension for [Paperback](https://paperback.moe/).
 
 ## How to Install Extension in Paperback
 
@@ -18,7 +21,7 @@ Follow these steps to install the extension:
 Step 1 -
 **Prepare the App:**
 
-Open the  **Paperback**  app so it is running in the background.
+Open the **Paperback** app so it is running in the background.
 
 Step 2 -
 **Install source:**
@@ -28,14 +31,14 @@ You can install the Kavya Paperback extension from the repository that matches y
 | Paperback Version | Kavya Version | Installation URL |
 |---|---|---|
 | 0.8 | 1.3.8 | [`https://KenWeTech.github.io/kavya-paperback`](https://KenWeTech.github.io/kavya-paperback) |
-| 0.9 | 2.0.0 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
+| 0.9 | 2.0.8 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
 
-Open the appropriate link, add the repository to Paperback and install Kavya. Existing Paperback 0.8 users can continue using the original repository URL. The 0.9 extension uses a separate native repository and becomes available once its build is published.
+Open the appropriate link, add the repository to Paperback and install Kavya. Existing Paperback 0.8 users can continue using the original repository URL. Paperback 0.9 uses a separate repository built for its native extension SDK.
 
 Step 3 -
 **Finding Your Kavita API Key:**
 
-Kavita 0.8+ uses named Auth Keys:
+Recent Kavita versions use named Auth Keys:
 
 1. In Kavita, go to the **Admin Panel** (gear icon, top right)
 2. Navigate to **Auth Keys / OPDS**
@@ -56,11 +59,13 @@ In Paperback → Extensions → Kavya → Settings (the exact menu location may 
 | Page Size | 20 for iPhone, 40 for iPad |
 
 ## Requirements
-- Paperback 0.8 or 0.9 (use the corresponding extension repository)
-- Stable version of Kavita (Tested with [linuxserver/kavita](https://docs.linuxserver.io/images/docker-kavita))
 
+- Paperback 0.8 or 0.9 (use the corresponding extension repository).
+- Stable version of Kavita (tested with [linuxserver/kavita](https://docs.linuxserver.io/images/docker-kavita)).
 
 ## Features
+
+### Paperback 0.8 and 0.9
 
 - Browse Kavita libraries, On Deck, Recently Updated Series, Newly Added Series and Reading Lists.
 - Search by title, genre, tag and person. Multiple selected tags must all match, and title searches can be combined with tags.
@@ -69,25 +74,54 @@ In Paperback → Extensions → Kavya → Settings (the exact menu location may 
 - Series ratings and reviews.
 - Option to exclude Book and Novel type libraries.
 
+### Additional features in Paperback 0.9
+
+- EPUB books and light novels through Paperback's text reader, including support for covers and embedded illustrations.
+- Updated chapter-level tracking to retrieve reading progress from Kavita and send completed chapters back to Kavita.
+- Advanced search and improved content metadata handling.
+- Kavita Smart Filters as Discover sections.
+- Kavita Collections as Discover sections, with their existing names and series memberships.
+- Experimental integration with Paperback's Managed Collections API for Kavita Collections (in-app synchronization not yet verified).
+
+## Smart Filters and Collections (Paperback 0.9)
+
+These features can be enabled individually under Kavya's **Source Options**:
+
+| Setting | Description |
+|---|---|
+| Show Smart Filters | Displays saved Kavita series-based Smart Filters as Discover sections using their existing names, filter rules, sorting and limits. |
+| Show Collections | Displays accessible Kavita Collections as individual Discover sections. Browsing these sections does not change collection membership on Kavita. |
+| Enable Managed Collections | Experimental. Enables Kavya's collection retrieval and membership-change handlers when requested by Paperback. |
+| Exclude Book & Novel Type Libraries | Hides Book and Novel libraries from browsing and search, and excludes their series from Smart Filter results and collection responses. |
+
+Show Smart Filters, Show Collections and Enable Managed Collections are disabled by default and can be configured independently. To browse Kavita Collections, enable **Show Collections** and refresh Discover if needed. Enabling Managed Collections does not automatically import collections into the Library. The feature depends on Paperback invoking the extension's collection API; the in-app setup and synchronization workflow have not yet been verified.
+
+Kavita remains the source of the Smart Filter definitions and collection memberships. The experimental collection implementation is designed to protect collections owned by other users and externally managed or read-only collections from modification. Its membership-change handlers also block removal of the final member to prevent Kavita from deleting the collection.
+
 ## Setting up Page Size
-Set up page size in kavya setting page, 20 for iOS and 40 for iPadOS (Default is set to 40)
+
+Set up Page Size in the Kavya settings page: 20 for iPhone and 40 for iPad (default is 40).
+
+## Supported Formats
+
+| Content | Paperback 0.8 | Paperback 0.9 |
+|---|---|---|
+| Manga and comics (CBZ, CBR, ZIP) | Image reader | Image reader |
+| PDFs | Image reader | Image reader |
+| EPUB books and light novels | Not supported | Text reader |
+| Book / Novel libraries | Limited to supported image-based formats | Supported for compatible formats |
+
+PDF pages are rendered as images by Kavita. Paperback 0.9 reads EPUB content through Kavita's book reader API rather than converting text into images.
+
+Enable **Exclude Book & Novel Type Libraries** in the Kavya source settings if you prefer to hide these libraries entirely. In Paperback 0.9, this is a browsing preference rather than a requirement for reading manga and comics.
 
 ## Limitations
 
-- Each series you want to track has to be added to a collection and tracking configured in Paperback.
+- To synchronize reading progress, bookmark the series and configure tracking in Paperback.
 - In Paperback 0.8, tracking only works when you read the comic in the viewer (does not work with Mark as Read).
+- Paperback 0.9 tracking exchanges completed-chapter progress, not exact reading pages or positions within an EPUB. Its tracker reports a single last-read chapter rather than the read/unread status of every individual chapter.
+- Mixed comic and EPUB Reading Lists may be limited by Paperback assigning one content type per title. EPUB and PDF chapters containing multiple book files are not supported.
+- Smart Filter support in Paperback 0.9 is currently limited to series-based filters.
+- Managed Collections integration is experimental. Collection visibility, initial import and membership synchronization in Paperback have not yet been verified.
 - On affected Kavita 0.8.4+ versions, the server maps the Colorist filter to Inker. People credited only as colorists may not appear in person search results.
-- The native Paperback 0.9 extension is new and has not yet been fully tested on-device.
-
-## Unsupported Formats
-
-Kavya currently delivers image-based pages in both Paperback versions. The following content types will **not** work through this extension:
-
-- **EPUB** — EPUBs are reflowable HTML/text documents that require a dedicated renderer. Kavita serves them through its own web-based reader. Kavya does not currently implement EPUB delivery. Attempting to open an EPUB chapter will result in every page returning a 404 error.
-- **Book/Novel libraries** — Libraries of type Book or Novel in Kavita are primarily EPUB-based and will have the same issue.
-
-**What does work:**
-- Manga and comics (CBZ, CBR, ZIP — image-based)
-- PDFs (Kavita extracts each page as an image server-side)
-
-To keep your home screen clean, enable **Exclude Book & Novel Type Libraries** in the Kavya source settings. This hides unsupported libraries entirely.
+- Existing Paperback bookmarks may retain outdated cover images or content ratings until their title metadata is refreshed. This can affect older bookmarks even when newly bookmarked titles display correctly.
