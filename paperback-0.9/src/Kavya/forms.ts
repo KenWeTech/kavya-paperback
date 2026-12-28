@@ -18,7 +18,15 @@ export class SettingsForm extends Form {
             InputRow('pageSize', { title: 'Page Size', value: String(option('pageSize')), onValueChange: closureSelector(this, 'pageSize', async value => { const n = Number(value); Application.setState(Number.isInteger(n) && n > 0 ? Math.min(n, 200) : 40, 'pageSize'); }) }),
         ]), Section({ id: 'browse', header: 'Source Options' }, [
             this.toggle('showOnDeck', 'Show On Deck'), this.toggle('showRecentlyUpdated', 'Show Recently Updated'), this.toggle('showNewlyAdded', 'Show Newly Added'), this.toggle('showReadingLists', 'Show Reading Lists'), this.toggle('showSmartFilters', 'Show Smart Filters'), this.toggle('showCollections', 'Show Collections'), this.toggle('enableManagedCollections', 'Enable Managed Collections', false), this.toggle('excludeUnsupportedLibrary', 'Exclude Book & Novel Type Libraries'),
-        ]), Section({ id: 'search', header: 'Search' }, [this.toggle('enableRecursiveSearch', 'Enable Recursive Search', false)])];
+        ]), Section({ id: 'search', header: 'Search' }, [this.toggle('enableRecursiveSearch', 'Enable Recursive Search', false)]), Section({ id: 'chapterDisplay', header: 'Chapter Display' }, [
+            SelectRow('chapterProgressDisplay', {
+                title: 'Kavita Chapter Progress', value: [option('chapterProgressDisplay')], layout: 'list', minItemCount: 1, maxItemCount: 1,
+                items: [{ id: 'details', title: 'Details only' }, { id: 'version', title: 'Chapter version' }, { id: 'title', title: 'Chapter title' }],
+                onValueChange: closureSelector(this, 'chapterProgressDisplay', async value => {
+                    if (value.length === 1 && ['details', 'version', 'title'].includes(value[0]!)) { Application.setState(value[0], 'chapterProgressDisplay'); this.reloadForm(); }
+                }),
+            }),
+        ])];
     }
 }
 export class SearchForm extends AdvancedSearchForm {

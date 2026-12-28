@@ -1,11 +1,11 @@
 import { DiscoverSectionType, type ExtensionImpl, type Chapter, type ChapterDetails, type SourceManga, type MangaInfo, type SearchQuery, type SearchResultItem, type DiscoverSection, type DiscoverSectionItem, type PagedResults, type MangaProgress, type TrackedMangaChapterReadAction, type ChapterReadActionQueueProcessingResult, type Form, type TagSection, type ManagedCollection, type ManagedCollectionItems, type ManagedCollectionChange, type ManagedCollectionChangeFailure } from '@paperback/types';
 import pbconfig from './pbconfig';
-import { Client, option, pageSize, server, apiKey } from './client';
+import { Client, option, pageSize, server, apiKey, type ChapterProgressDisplay } from './client';
 import { SettingsForm, SearchForm, ProgressForm, ReadingListProgressForm, type Filters, type TagGroup } from './forms';
 import { findSeries, idOf, filterBody, pageResults, personTag, unsupported } from '../../../src/Kavya/SearchCore';
 
 type Page = { page: number };
-type Row = { format?: ReaderFormat; lastReadTime?: Date; id: string; number: number; volume: number; title: string; time: Date; group: string; special: boolean; read: boolean; seriesId: number; volumeId: number; pages: number; order: number };
+type Row = { format?: ReaderFormat; lastReadTime?: Date; id: string; number: number; volume: number; title: string; time: Date; group: string; special: boolean; read: boolean; seriesId: number; volumeId: number; pages: number; pagesRead: unknown; order: number };
 const progressDate = (value: unknown): Date | undefined => {
     if (typeof value !== 'string' || !value || value.startsWith('0001-')) return undefined;
     const date = new Date(value);
@@ -29,6 +29,14 @@ const chapterFormat = (row: any): ReaderFormat | undefined => {
     return formats.find(value => value === 'epub' || value === 'pdf') ?? readerFormat(row?.format) ?? formats.find(value => value === 'images');
 };
 const completed = (read: unknown, total: unknown): boolean => Number(total) > 0 && Number(read) === Number(total);
+const chapterProgressLabel = (read: unknown, total: unknown): string => {
+    const count = (value: unknown) => typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
+    const pages = count(total), progress = count(read);
+    if (!Number.isSafeInteger(pages) || pages <= 0 || !Number.isSafeInteger(progress) || progress < 0 || progress > pages) return 'Kavita: Unknown';
+    if (progress === 0) return 'Kavita: Unread';
+    if (progress === pages) return 'Kavita: Read';
+    return `Kavita: Reading ${progress}/${pages}`;
+};
 const positiveId = (value: unknown): number | undefined => {
     if (!/^\d+$/.test(String(value ?? ''))) return undefined;
     const id = Number(value);
@@ -327,7 +335,7 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
     private async chapters(id: string): Promise<Row[]> {
         if (id.startsWith('rl-')) {
             const items = await this.client.request(`/ReadingList/items?readingListId=${encodeURIComponent(id.slice(3))}`);
-            return items.map((r: any) => ({ id: String(r.chapterId), format: readerFormat(r.seriesFormat) ?? chapterFormat(r.chapter), lastReadTime: progressDate(r.lastReadingProgressUtc ?? r.chapter?.lastReadingProgressUtc ?? r.lastReadingProgress), number: r.order + 1, volume: 0, title: `${r.seriesName} #${r.chapterNumber}`, time: new Date(r.releaseDate), group: `${r.isSpecial ? 'Specials · ' : ''}${r.pagesTotal} pages${r.pagesRead === 0 ? '' : completed(r.pagesRead, r.pagesTotal) ? ' · Read' : ` · Reading ${r.pagesRead} page`}`, special: false, read: completed(r.pagesRead, r.pagesTotal), seriesId: r.seriesId, volumeId: r.volumeId, pages: r.pagesTotal, order: r.order })).sort((a: Row, b: Row) => a.order - b.order);
+            return items.map((r: any) => ({ id: String(r.chapterId), format: readerFormat(r.seriesFormat) ?? chapterFormat(r.chapter), lastReadTime: progressDate(r.lastReadingProgressUtc ?? r.chapter?.lastReadingProgressUtc ?? r.lastReadingProgress), number: r.order + 1, volume: 0, title: `${r.seriesName} #${r.chapterNumber}`, time: new Date(r.releaseDate), group: `${r.isSpecial ? 'Specials · ' : ''}${r.pagesTotal} pages${r.pagesRead === 0 ? '' : completed(r.pagesRead, r.pagesTotal) ? ' · Read' : ` · Reading ${r.pagesRead} page`}`, special: false, read: completed(r.pagesRead, r.pagesTotal), seriesId: r.seriesId, volumeId: r.volumeId, pages: r.pagesTotal, pagesRead: r.pagesRead, order: r.order })).sort((a: Row, b: Row) => a.order - b.order);
         }
         const volumes = await this.client.request(`/Series/volumes?seriesId=${encodeURIComponent(id)}`);
         const rows: Row[] = []; let special = 0;
@@ -335,19 +343,25 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
             const isSpecial = Boolean(c.isSpecial), number = String(c.number ?? c.minNumber) === '-100000' ? 1 : isSpecial ? ++special : Number(c.number ?? c.minNumber), volume = isSpecial || v.name === '-100000' ? 0 : Number(v.name ?? v.number);
             const range = String(c.range ?? ''), chapterNumber = String(c.number ?? c.minNumber ?? '');
             const title = isSpecial ? range.replace(/\.(epub|cbz|cbr|zip|pdf)$/i, '') : chapterNumber === range ? c.titleName ?? '' : `${range.replace(`${chapterNumber}-`, '')}${c.titleName ? ` - ${c.titleName}` : ''}`;
-            rows.push({ id: String(c.id), format: chapterFormat(c), lastReadTime: progressDate(c.lastReadingProgressUtc ?? c.lastReadingProgress), number: Number.isFinite(number) ? number : 0, volume: Number.isFinite(volume) ? volume : 0, title, time: new Date(c.releaseDate?.startsWith('0001-') ? c.created : c.releaseDate), group: `${isSpecial ? 'Specials · ' : ''}${c.pages} pages${c.pagesRead === 0 ? '' : completed(c.pagesRead, c.pages) ? ' · Read' : ` · Reading ${c.pagesRead} page`}`, special: isSpecial, read: completed(c.pagesRead, c.pages), seriesId: Number(id), volumeId: v.id, pages: c.pages, order: rows.length });
+            rows.push({ id: String(c.id), format: chapterFormat(c), lastReadTime: progressDate(c.lastReadingProgressUtc ?? c.lastReadingProgress), number: Number.isFinite(number) ? number : 0, volume: Number.isFinite(volume) ? volume : 0, title, time: new Date(c.releaseDate?.startsWith('0001-') ? c.created : c.releaseDate), group: `${isSpecial ? 'Specials · ' : ''}${c.pages} pages${c.pagesRead === 0 ? '' : completed(c.pagesRead, c.pages) ? ' · Read' : ` · Reading ${c.pagesRead} page`}`, special: isSpecial, read: completed(c.pagesRead, c.pages), seriesId: Number(id), volumeId: v.id, pages: c.pages, pagesRead: c.pagesRead, order: rows.length });
         }
         return rows.sort((a, b) => Number(a.special) - Number(b.special) || (a.volume === b.volume ? a.number - b.number : a.volume === 0 || b.volume === 0 ? b.volume - a.volume : a.volume - b.volume) || a.order - b.order);
     }
-    private toChapter(row: Row, sourceManga: SourceManga, index: number): Chapter {
-        const chapter = { chapterId: row.id, sourceManga, langCode: 'en', chapNum: row.number, volume: row.volume, title: row.title, sortingIndex: index, ...(Number.isFinite(row.time.getTime()) ? { publishDate: row.time } : {}), additionalInfo: { 'Kavita Progress': row.group } };
+    private toChapter(row: Row, sourceManga: SourceManga, index: number, display: ChapterProgressDisplay = 'details'): Chapter {
+        const chapter: Chapter = { chapterId: row.id, sourceManga, langCode: 'en', chapNum: row.number, volume: row.volume, title: row.title, sortingIndex: index, ...(Number.isFinite(row.time.getTime()) ? { publishDate: row.time } : {}), additionalInfo: { 'Kavita Progress': row.group } };
+        if (display === 'version' || display === 'title') {
+            const label = chapterProgressLabel(row.pagesRead, row.pages);
+            if (display === 'version') chapter.version = label;
+            else chapter.title = `${row.title || `${row.special ? 'Special' : 'Chapter'} ${row.number}`} · ${label}`;
+        }
         return chapter;
     }
     async getChapters(sourceManga: SourceManga): Promise<Chapter[]> {
         const rows = await this.chapters(sourceManga.mangaId);
         if (!rows.length) return [];
         const fresh = await this.refreshedSource(sourceManga, rows);
-        return rows.map((row, i) => this.toChapter(row, fresh, i));
+        const display = option('chapterProgressDisplay');
+        return rows.map((row, i) => this.toChapter(row, fresh, i, display));
     }
     async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
         const id = chapter.chapterId, mangaId = chapter.sourceManga.mangaId;
