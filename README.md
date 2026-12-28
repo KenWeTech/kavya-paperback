@@ -2,7 +2,7 @@
 
 I originally started this personal fork to fix a tracking issue I encountered after updating Kavita past v0.8.8.3 (I first noticed it on v0.9.0.2). Searching for a newly bookmarked comic or manga when setting up tracking returned no results, preventing reading progress from syncing with Kavita. I also integrated Reading List support that had been pending in the original repository.
 
-With development of the original extension having stalled, this fork has grown into an ongoing continuation of Kavya. It now includes fixes for newer Kavita releases, improved search and tracking, continued support for Paperback 0.8, and a native Paperback 0.9 extension with EPUB reading, Smart Filters and Kavita Collections in Discover, and native Managed Collections support in the Paperback Library.
+With development of the original extension having stalled, this fork has grown into an ongoing continuation of Kavya. It now includes fixes for newer Kavita releases, improved search and tracking, continued support for Paperback 0.8, Smart Filters and Kavita Collections in Home/Discover for both versions, and a native Paperback 0.9 extension with EPUB reading and Managed Collections support in the Paperback Library.
 
 Kavya was originally developed by [ACK72 (aitopu34)](https://github.com/ACK72). This fork is maintained by [KenWeTech](https://github.com/KenWeTech) to continue development of the [original Kavya project](https://github.com/ACK72/kavya-paperback).
 
@@ -12,7 +12,7 @@ Kavya was originally developed by [ACK72 (aitopu34)](https://github.com/ACK72). 
 
 -----
 
-# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.8-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.8_(PB_0.9)-blue.svg)
+# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.9-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.9_(PB_0.9)-blue.svg)
 
 Kavya, a [Kavita](https://www.kavitareader.com/) client extension for [Paperback](https://paperback.moe/).
 
@@ -32,8 +32,8 @@ You can install the Kavya Paperback extension from the repository that matches y
 
 | Paperback Version | Kavya Version | Installation URL |
 |---|---|---|
-| 0.8 | 1.3.8 | [`https://KenWeTech.github.io/kavya-paperback`](https://KenWeTech.github.io/kavya-paperback) |
-| 0.9 | 2.0.8 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
+| 0.8 | 1.3.9 | [`https://KenWeTech.github.io/kavya-paperback`](https://KenWeTech.github.io/kavya-paperback) |
+| 0.9 | 2.0.9 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
 
 Open the appropriate link, add the repository to Paperback and install Kavya. Existing Paperback 0.8 users can continue using the original repository URL. Paperback 0.9 uses a separate repository built for its native extension SDK.
 
@@ -75,31 +75,31 @@ In Paperback → Extensions → Kavya → Settings (the exact menu location may 
 - Chapter-level reading progress synchronization with Kavita.
 - Series ratings and reviews.
 - Option to exclude Book and Novel type libraries.
+- Kavita Smart Filters and Collections as Home/Discover sections.
+- Versioned cover URLs to encourage fresh image downloads when title metadata is requested.
 
 ### Additional features in Paperback 0.9
 
 - EPUB books and light novels through Paperback's text reader, including support for covers and embedded illustrations.
 - Updated chapter-level tracking to retrieve reading progress from Kavita and send completed chapters back to Kavita.
 - Advanced search and improved content metadata handling.
-- Kavita Smart Filters as Discover sections.
-- Kavita Collections as Discover sections, with their existing names and series memberships.
 - Native Managed Collections support for synchronizing Kavita Collections with Paperback's Library, including supported membership changes.
 
-## Smart Filters and Collections (Paperback 0.9)
+## Smart Filters and Collections
 
 These features can be enabled individually under Kavya's **Source Options**:
 
 | Setting | Description |
 |---|---|
-| Show Smart Filters | Displays saved Kavita series-based Smart Filters as Discover sections using their existing names, filter rules, sorting and limits. |
-| Show Collections | Displays accessible Kavita Collections as individual Discover sections. Browsing these sections does not change collection membership on Kavita. |
-| Enable Managed Collections | Makes Kavita Collections available through Paperback's native Managed Collections functionality in the Library, with support for collection membership synchronization. |
+| Show Smart Filters | Displays saved Kavita series-based Smart Filters as Home/Discover sections using their existing names, filter rules, sorting and limits. |
+| Show Collections | Displays accessible Kavita Collections as individual Home/Discover sections. Browsing these sections does not change collection membership on Kavita. |
+| Enable Managed Collections (Paperback 0.9 only) | Makes Kavita Collections available through Paperback's native Managed Collections functionality in the Library, with support for collection membership synchronization. |
 | Exclude Book & Novel Type Libraries | Hides Book and Novel libraries from browsing and search, and excludes their series from Smart Filter results and collection responses. |
 
-Show Smart Filters, Show Collections and Enable Managed Collections are disabled by default and can be configured independently.
+Show Smart Filters and Show Collections are available in both versions and are disabled by default. Enable Managed Collections is a separate, optional Paperback 0.9 feature, also disabled by default.
 
-- **Discover:** Enable **Show Collections** to browse Kavita Collections and refresh Discover if needed.
-- **Library:** Enable **Enable Managed Collections**, then use Paperback's Managed Collections interface to link and synchronize collections provided by Kavya. Use **Sync Managed Collection** on an already-linked collection to refresh it. Enabling the setting alone does not automatically import collections or convert existing local collections into managed collections.
+- **Home/Discover:** Enable **Show Collections** to browse Kavita Collections and refresh Home/Discover if needed.
+- **Library (Paperback 0.9 only):** Enable **Enable Managed Collections**, then use Paperback's Managed Collections interface to link and synchronize collections provided by Kavya. Use **Sync Managed Collection** on an already-linked collection to refresh it. Enabling the setting alone does not automatically import collections or convert existing local collections into managed collections.
 
 You can use either feature independently or enable both.
 
@@ -128,6 +128,6 @@ Enable **Exclude Book & Novel Type Libraries** in the Kavya source settings if y
 - In Paperback 0.8, tracking only works when you read the comic in the viewer (does not work with Mark as Read).
 - Paperback 0.9 tracking exchanges completed-chapter progress, not exact reading pages or positions within an EPUB. Its tracker reports a single last-read chapter rather than the read/unread status of every individual chapter.
 - Mixed comic and EPUB Reading Lists may be limited by Paperback assigning one content type per title. EPUB and PDF chapters containing multiple book files are not supported.
-- Smart Filter support in Paperback 0.9 is currently limited to series-based filters.
+- Smart Filter support is currently limited to series-based filters.
 - On affected Kavita 0.8.4+ versions, the server maps the Colorist filter to Inker. People credited only as colorists may not appear in person search results.
-- Existing Paperback bookmarks may retain outdated cover images or content ratings until their title metadata is refreshed. This can affect older bookmarks even when newly bookmarked titles display correctly.
+- Existing Paperback bookmarks may retain outdated cover images or content ratings until their title metadata is refreshed. This can affect older bookmarks even when newly bookmarked titles display correctly. Kavya returns cover URLs with a daily cache revision to encourage fresh downloads when Paperback requests title metadata; it cannot force a bulk library refresh or invalidate Paperback's local library cache.
