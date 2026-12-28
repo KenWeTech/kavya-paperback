@@ -2,13 +2,13 @@
 
 I originally started this personal fork to fix a tracking issue I encountered after updating Kavita past v0.8.8.3 (I first noticed it on v0.9.0.2). Searching for a newly bookmarked comic or manga when setting up tracking returned no results, preventing reading progress from syncing with Kavita. I also integrated Reading List support that had been pending in the original repository.
 
-With development of the original extension having stalled, this fork has grown into an ongoing continuation of Kavya. It now includes fixes for newer Kavita releases, improved search and tracking, continued support for Paperback 0.8, Smart Filters and Kavita Collections in Home/Discover for both versions, and a native Paperback 0.9 extension with EPUB reading and Managed Collections support in the Paperback Library.
+With development of the original extension (for 0.8) having stalled, this fork has grown into an ongoing continuation of Kavya. It now includes fixes for newer Kavita releases, improved search and tracking, continued support for Paperback 0.8, Smart Filters and Kavita Collections in Home/Discover for both versions, and a native Paperback 0.9 extension with EPUB reading and Managed Collections support in the Paperback Library.
 
 Kavya was originally developed by [ACK72 (aitopu34)](https://github.com/ACK72). This fork is maintained by [KenWeTech](https://github.com/KenWeTech) to continue development of the [original Kavya project](https://github.com/ACK72/kavya-paperback).
 
 ##### My themes for Paperback are available here: [`https://github.com/KenWeTech/themes-paperback`](https://github.com/KenWeTech/themes-paperback)
 
-##### Paperback Collection Extractor: [`https://kenwetech.github.io/Paperback-Collection-Extractor/`](https://kenwetech.github.io/Paperback-Collection-Extractor/)
+##### Paperback Collection Extractor: [`https://github.com/KenWeTech/Paperback-Collection-Extractor/`](https://github.com/KenWeTech/Paperback-Collection-Extractor/)
 
 -----
 
