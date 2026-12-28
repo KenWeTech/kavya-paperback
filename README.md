@@ -12,7 +12,7 @@ Kavya was originally developed by [ACK72 (aitopu34)](https://github.com/ACK72). 
 
 -----
 
-# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.9-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.9_(PB_0.9)-blue.svg)
+# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.9-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.10_(PB_0.9)-blue.svg)
 
 Kavya, a [Kavita](https://www.kavitareader.com/) client extension for [Paperback](https://paperback.moe/).
 
@@ -33,7 +33,7 @@ You can install the Kavya Paperback extension from the repository that matches y
 | Paperback Version | Kavya Version | Installation URL |
 |---|---|---|
 | 0.8 | 1.3.9 | [`https://KenWeTech.github.io/kavya-paperback`](https://KenWeTech.github.io/kavya-paperback) |
-| 0.9 | 2.0.9 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
+| 0.9 | 2.0.10 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
 
 Open the appropriate link, add the repository to Paperback and install Kavya. Existing Paperback 0.8 users can continue using the original repository URL. Paperback 0.9 uses a separate repository built for its native extension SDK.
 
@@ -82,6 +82,7 @@ In Paperback → Extensions → Kavya → Settings (the exact menu location may 
 
 - EPUB books and light novels through Paperback's text reader, including support for covers and embedded illustrations.
 - Updated chapter-level tracking to retrieve reading progress from Kavita and send completed chapters back to Kavita.
+- Individual Kavita chapter reading status, with configurable display in chapter details, version metadata or chapter titles, independent of Paperback's local read indicators.
 - Advanced search and improved content metadata handling.
 - Native Managed Collections support for synchronizing Kavita Collections with Paperback's Library, including supported membership changes.
 
@@ -105,6 +106,20 @@ You can use either feature independently or enable both.
 
 Kavita remains the source of the Smart Filter definitions and collection memberships. Managed Collections supports adding, removing and moving series between writable collections. Collections owned by other users and externally managed or read-only collections are protected from modification. Removing the final member of a collection is blocked to prevent Kavita from deleting the collection.
 
+## Kavita Chapter Progress (Paperback 0.9)
+
+Under Kavya's settings, open **Chapter Display → Kavita Chapter Progress** to choose how individual chapter reading status from Kavita is displayed:
+
+| Option | Description |
+|---|---|
+| Details only (default) | Shows Kavita progress in the chapter's additional information without changing the chapter title or version. |
+| Chapter version | Displays Kavita progress using the chapter version field. |
+| Chapter title | Appends Kavita progress to the chapter title. |
+
+Both Chapter version and Chapter title display the actual per-chapter status from Kavita (Read, Unread or partial reading progress). This is separate from Paperback's own read status and is useful when chapters have been skipped. Refresh the series' chapter list after changing the display setting.
+
+Changing the display option does not modify reading progress, chapter IDs or automatic tracking. Paperback 0.8 retains its existing chapter progress display.
+
 ## Setting up Page Size
 
 Set up Page Size in the Kavya settings page: 20 for iPhone and 40 for iPad (default is 40).
@@ -126,7 +141,7 @@ Enable **Exclude Book & Novel Type Libraries** in the Kavya source settings if y
 
 - To synchronize reading progress, bookmark the series and configure tracking in Paperback.
 - In Paperback 0.8, tracking only works when you read the comic in the viewer (does not work with Mark as Read).
-- Paperback 0.9 tracking exchanges completed-chapter progress, not exact reading pages or positions within an EPUB. Its tracker reports a single last-read chapter rather than the read/unread status of every individual chapter.
+- Paperback 0.9 tracking exchanges completed-chapter progress, not exact reading pages or positions within an EPUB. Its tracker reports a single last-read chapter rather than the read/unread status of every individual chapter. The separate Kavita Chapter Progress display shows individual server-side chapter statuses without changing this tracking behavior.
 - Mixed comic and EPUB Reading Lists may be limited by Paperback assigning one content type per title. EPUB and PDF chapters containing multiple book files are not supported.
 - Smart Filter support is currently limited to series-based filters.
 - On affected Kavita 0.8.4+ versions, the server maps the Colorist filter to Inker. People credited only as colorists may not appear in person search results.
