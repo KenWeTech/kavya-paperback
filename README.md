@@ -139,7 +139,7 @@ Enable **Exclude Book & Novel Type Libraries** in the Kavya source settings if y
 
 ## Limitations
 
-- To synchronize reading progress, bookmark the series and configure tracking in Paperback.
+- In Paperback 0.8 only, bookmark the series and configure tracking individually to synchronize reading progress with Kavita. Paperback 0.9 uses integrated tracking and does not require bookmarking or manually linking each series to a tracker.
 - In Paperback 0.8, tracking only works when you read the comic in the viewer (does not work with Mark as Read).
 - Paperback 0.9 tracking exchanges completed-chapter progress, not exact reading pages or positions within an EPUB. Its tracker reports a single last-read chapter rather than the read/unread status of every individual chapter. The separate Kavita Chapter Progress display shows individual server-side chapter statuses without changing this tracking behavior.
 - Mixed comic and EPUB Reading Lists may be limited by Paperback assigning one content type per title. EPUB and PDF chapters containing multiple book files are not supported.
