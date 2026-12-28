@@ -52,33 +52,24 @@ export class Client {
         const count = Number(info?.pages);
         if (!Number.isInteger(count) || count <= 0) throw new Error('Kavita reports no readable EPUB pages.');
         const pages: string[] = [];
-        const resources = new Map<string, string>();
         for (let offset = 0; offset < count; offset += 4) {
             const batch = await Promise.all(Array.from({ length: Math.min(4, count - offset) }, (_, i) => this.bookPage(`${root}/book-page?page=${offset + i}`)));
             for (let html of batch) {
                 html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, '').replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-                const matches = [...html.matchAll(/\b(?:src|href|xlink:href)\s*=\s*(["'])([^"']+)\1/gi)];
-                for (const match of matches) {
-                    const value = match[2]!, decoded = value.replace(/&amp;/gi, '&');
+                const resourceUrl = (value: string): string | undefined => {
+                    const decoded = value.replace(/&(?:amp|#38|#x26);/gi, '&');
                     const resource = decoded.match(/\/api\/book\/(\d+)\/book-resources\?([^#]+)/i);
-                    if (!resource || resource[1] !== id) continue;
-                    const file = resource[2]!.split('&').find(part => part.startsWith('file='));
-                    if (!file) continue;
-                    const path = `${root}/book-resources?${file}`;
-                    let uri = resources.get(path);
-                    if (!uri) {
-                        const { response, buffer } = await this.fetch(path);
-                        if (response.status < 200 || response.status >= 300) throw new Error(`Kavita returned HTTP ${response.status} for an EPUB resource.`);
-                        const header = Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1];
-                        const mime = String(header ?? response.mimeType ?? '').split(';')[0].trim().toLowerCase();
-                        if (!/^image\/(?:jpeg|png|gif|webp|avif|bmp|svg\+xml)$/.test(mime)) continue;
-                        const encoded = Application.base64Encode(buffer);
-                        if (typeof encoded !== 'string') throw new Error('Could not encode EPUB image.');
-                        uri = `data:${mime};base64,${encoded}`;
-                        resources.set(path, uri);
-                    }
-                    html = html.split(value).join(uri);
-                }
+                    if (!resource || resource[1] !== id) return undefined;
+                    const file = resource[2]!.split('&').find(part => part.startsWith('file='))?.slice(5);
+                    if (!file) return undefined;
+                    let name: string;
+                    try { name = decodeURIComponent(file.replace(/\+/g, ' ')); } catch { name = file; }
+                    return `${server()}${root}/book-resources?file=${encodeURIComponent(name)}&apiKey=${encodeURIComponent(apiKey())}`;
+                };
+                html = html.replace(/(\s(?:src|href|xlink:href)\s*=\s*)(["'])([^"']+)\2/gi, (original: string, prefix: string, quote: string, value: string) => {
+                    const url = resourceUrl(value);
+                    return url ? `${prefix}${quote}${url.replace(/&/g, '&amp;')}${quote}` : original;
+                });
                 pages.push(html);
             }
         }
