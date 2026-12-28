@@ -207,6 +207,13 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
         if (option('showNewlyAdded')) add('newlyadded', 'Newly Added Series');
         if (option('showReadingLists')) add('readinglists', 'Reading Lists');
         for (const row of await this.client.request('/Library/libraries')) if (!option('excludeUnsupportedLibrary') || !unsupported(row)) add(String(row.id), row.name);
+        if (option('showCollections')) {
+            const collections = await this.collections().catch(error => {
+                if (/HTTP (404|405) for \/Collection\b/.test(String(error))) return [];
+                throw error;
+            });
+            for (const collection of collections) add(`collection-${collection.id}`, collection.title);
+        }
         if (option('showSmartFilters')) {
             const filters = await this.smartFilters().catch(error => {
                 if (/HTTP (404|405) for \/Filter\b/.test(String(error))) return [];
@@ -220,6 +227,31 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
         const page = metadata?.page ?? 0, size = pageSize(), suffix = `?PageNumber=${page + 1}&PageSize=${size}`;
         const list = section.id === 'readinglists', local = list || section.id === 'recentlyupdated';
         let rows: any[];
+        if (section.id.startsWith('collection-')) {
+            const id = collectionId(section.id);
+            if (!option('showCollections') || !id) return { items: [] };
+            const excluded = await this.excluded();
+            const body = filterBody([{ field: 7, comparison: 5, value: String(id) }]);
+            let current = Number.isSafeInteger(page) && page >= 0 ? page : 0;
+            const seen = new Set<string>();
+            while (true) {
+                rows = collectionRows(await this.client.request(`/Series/v2?PageNumber=${current + 1}&PageSize=${size}`, body));
+                const items: DiscoverSectionItem[] = [];
+                const before = seen.size;
+                for (const row of rows) {
+                    const seriesId = positiveId(row?.seriesId ?? row?.id);
+                    if (!seriesId || !positiveId(row?.libraryId)) throw new Error('Kavita returned an invalid collection member.');
+                    const key = String(seriesId);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    if (!excluded.has(String(row.libraryId))) items.push({ ...this.tile(row), type: 'simpleCarouselItem' });
+                }
+                if (rows.length && seen.size === before) throw new Error('Kavita repeated a collection results page.');
+                if (rows.length < size) return { items };
+                current++;
+                if (items.length) return { items, metadata: { page: current } };
+            }
+        }
         if (section.id.startsWith('smart-')) {
             if (!option('showSmartFilters')) return { items: [] };
             const filter = (await this.smartFilters()).find(row => String(row.id) === section.id.slice(6));
