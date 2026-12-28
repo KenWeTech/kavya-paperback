@@ -1,4 +1,4 @@
-import { DiscoverSectionType, type ExtensionImpl, type Chapter, type ChapterDetails, type SourceManga, type MangaInfo, type SearchQuery, type SearchResultItem, type DiscoverSection, type DiscoverSectionItem, type PagedResults, type MangaProgress, type TrackedMangaChapterReadAction, type ChapterReadActionQueueProcessingResult, type Form, type TagSection } from '@paperback/types';
+import { DiscoverSectionType, type ExtensionImpl, type Chapter, type ChapterDetails, type SourceManga, type MangaInfo, type SearchQuery, type SearchResultItem, type DiscoverSection, type DiscoverSectionItem, type PagedResults, type MangaProgress, type TrackedMangaChapterReadAction, type ChapterReadActionQueueProcessingResult, type Form, type TagSection, type ManagedCollection, type ManagedCollectionItems, type ManagedCollectionChange, type ManagedCollectionChangeFailure } from '@paperback/types';
 import pbconfig from './pbconfig';
 import { Client, option, pageSize, server, apiKey } from './client';
 import { SettingsForm, SearchForm, ProgressForm, ReadingListProgressForm, type Filters, type TagGroup } from './forms';
@@ -29,6 +29,17 @@ const chapterFormat = (row: any): ReaderFormat | undefined => {
     return formats.find(value => value === 'epub' || value === 'pdf') ?? readerFormat(row?.format) ?? formats.find(value => value === 'images');
 };
 const completed = (read: unknown, total: unknown): boolean => Number(total) > 0 && Number(read) === Number(total);
+const positiveId = (value: unknown): number | undefined => {
+    if (!/^\d+$/.test(String(value ?? ''))) return undefined;
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
+};
+const collectionId = (id: string): number | undefined => id.startsWith('collection-') ? positiveId(id.slice(11)) : undefined;
+const titleKey = (value: unknown) => String(value ?? '').normalize('NFKC').trim().toLowerCase();
+const collectionRows = (value: unknown): any[] => {
+    if (!Array.isArray(value)) throw new Error('Kavita returned an invalid collections response.');
+    return value;
+};
 const statuses = ['Ongoing', 'Hiatus', 'Completed', 'Cancelled', 'Ended'];
 export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
     private client = new Client();
@@ -75,6 +86,113 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
         const result = pageResults(this.searchCache.rows, page, size);
         const items = result.items.map(row => this.tile(row));
         return result.metadata ? { items, metadata: result.metadata } : { items };
+    }
+    private async collections(ownedOnly = false): Promise<any[]> {
+        const rows = collectionRows(await this.client.request(`/Collection?ownedOnly=${ownedOnly}`));
+        if (rows.some(row => !positiveId(row?.id) || typeof row.title !== 'string' || !row.title.trim())) throw new Error('Kavita returned an invalid collection.');
+        return [...new Map(rows.map(row => [Number(row.id), row])).values()];
+    }
+    async getManagedCollections(): Promise<ManagedCollection[]> {
+        if (!option('enableManagedCollections')) return [];
+        const rows = await this.collections();
+        return rows.map(row => ({ id: `collection-${row.id}`, title: row.title }));
+    }
+    private async collectionSeries(id: number): Promise<any[]> {
+        const seen = new Map<number, any>();
+        const size = pageSize();
+        for (let page = 1; ; page++) {
+            const rows = collectionRows(await this.client.request(`/Series/v2?PageNumber=${page}&PageSize=${size}`, filterBody([{ field: 7, comparison: 5, value: String(id) }])));
+            if (!rows.length) break;
+            const before = seen.size;
+            for (const row of rows) {
+                const seriesId = positiveId(row?.seriesId ?? row?.id);
+                if (!seriesId || !positiveId(row?.libraryId)) throw new Error('Kavita returned an invalid collection member.');
+                seen.set(seriesId, row);
+            }
+            if (seen.size === before) throw new Error('Kavita repeated a collection results page.');
+        }
+        return [...seen.values()];
+    }
+    async getManagedCollectionItems(collections: ManagedCollection[]): Promise<ManagedCollectionItems[]> {
+        if (!option('enableManagedCollections') || !collections.length) return [];
+        const [available, excluded] = await Promise.all([this.collections(), this.excluded()]);
+        const ids = new Set(available.map(row => Number(row.id)));
+        const manga = new Map<string, SourceManga>();
+        const results: ManagedCollectionItems[] = [];
+        for (const collection of collections) {
+            const id = collectionId(collection.id);
+            if (!id || !ids.has(id)) throw new Error(`Collection ${collection.title} is no longer available. Refresh collections in Paperback.`);
+            const rows = (await this.collectionSeries(id)).filter(row => !excluded.has(String(row.libraryId)));
+            const items: SourceManga[] = [];
+            for (const row of rows) {
+                const mangaId = idOf(row);
+                let item = manga.get(mangaId);
+                if (!item) {
+                    const format = readerFormat(row.format ?? row.seriesFormat);
+                    const contentType = format ? format === 'epub' ? 'novel' : 'comic' : await this.contentType(mangaId, row);
+                    const primaryTitle = row.name ?? row.seriesName;
+                    if (typeof primaryTitle !== 'string' || !primaryTitle.trim()) throw new Error('Kavita returned a collection member without a title.');
+                    item = { mangaId, mangaInfo: { contentType, primaryTitle, secondaryTitles: [], thumbnailUrl: this.client.cover(mangaId), synopsis: String(row.summary ?? '').replace(/<[^>]+>/g, ''), contentRating: pbconfig.contentRating } };
+                    manga.set(mangaId, item);
+                }
+                items.push(item);
+            }
+            results.push({ collectionId: collection.id, items });
+        }
+        return results;
+    }
+    private async writableCollection(collection: ManagedCollection, owned: Map<number, any>): Promise<any> {
+        const id = collectionId(collection.id);
+        if (!id || !owned.has(id)) throw new Error('This collection is not owned by your Kavita account.');
+        const tag = await this.client.request(`/Collection/single?collectionId=${id}`);
+        if (positiveId(tag?.id) !== id || titleKey(tag.title) !== titleKey(collection.title)) throw new Error('The collection has changed. Refresh collections and try again.');
+        if ((tag.source != null && Number(tag.source) !== 0) || tag.sourceUrl || tag.isSmart || tag.isReadOnly || tag.readOnly) throw new Error('This collection is managed externally or is read-only.');
+        return tag;
+    }
+    async applyManagedCollectionChanges(changes: ManagedCollectionChange[]): Promise<ManagedCollectionChangeFailure[]> {
+        const failures: ManagedCollectionChangeFailure[] = [];
+        for (const change of changes) {
+            let added = false;
+            try {
+                if (!option('enableManagedCollections')) throw new Error('Managed Collections are disabled in Kavya settings.');
+                if (!['add', 'remove', 'move'].includes(change.type)) throw new Error('Unsupported collection change.');
+                const seriesId = positiveId(change.sourceManga.mangaId);
+                if (!seriesId) throw new Error('Only Kavita series can be added to Kavita collections.');
+                const [ownedRows, series, memberships, excluded] = await Promise.all([
+                    this.collections(true), this.client.request(`/Series/${seriesId}`), this.client.request(`/Collection/all-series?seriesId=${seriesId}&ownedOnly=false`), this.excluded(),
+                ]);
+                const titles = [series?.name, series?.originalName, series?.localizedName, series?.sortName].filter(value => typeof value === 'string' && value.trim()).map(titleKey);
+                if (positiveId(series?.id ?? series?.seriesId) !== seriesId || !titles.includes(titleKey(change.sourceManga.mangaInfo.primaryTitle))) throw new Error('The title does not match this Kavita series.');
+                if (excluded.has(String(series.libraryId))) throw new Error('The series is in an excluded library.');
+                const owned = new Map<number, any>(ownedRows.map(row => [Number(row.id), row]));
+                const memberOf = new Set(collectionRows(memberships).map(row => Number(row.id)));
+                const from = change.type !== 'add' ? await this.writableCollection(change.from, owned) : undefined;
+                const to = change.type !== 'remove' ? await this.writableCollection(change.to, owned) : undefined;
+                if (from && to && Number(from.id) === Number(to.id)) continue;
+                const remove = from && memberOf.has(Number(from.id));
+                const add = to && !memberOf.has(Number(to.id));
+                if (remove && (!Number.isSafeInteger(Number(from.itemCount)) || Number(from.itemCount) <= 1)) throw new Error('Removing the last member could delete the Kavita collection. Manage that removal in Kavita.');
+                if (add) {
+                    const result = await this.client.request('/Collection/update-for-series', { collectionTagId: Number(to.id), collectionTagTitle: to.title, seriesIds: [seriesId] });
+                    if (result === false) throw new Error('Kavita rejected the collection addition.');
+                    added = true;
+                    const current = collectionRows(await this.client.request(`/Collection/all-series?seriesId=${seriesId}&ownedOnly=false`));
+                    if (!current.some(row => Number(row.id) === Number(to.id))) {
+                        added = false;
+                        throw new Error('Kavita did not confirm the destination membership.');
+                    }
+                }
+                if (remove) {
+                    const result = await this.client.request('/Collection/update-series', { tag: from, seriesIdsToRemove: [seriesId] });
+                    if (result === false) throw new Error('Kavita rejected the collection removal.');
+                    const current = collectionRows(await this.client.request(`/Collection/all-series?seriesId=${seriesId}&ownedOnly=false`));
+                    if (current.some(row => Number(row.id) === Number(from.id))) throw new Error('Kavita did not confirm the collection removal.');
+                }
+            } catch (error) {
+                failures.push({ changeId: change.id, reason: `${added ? 'Added to the destination, but removal failed. ' : ''}${error instanceof Error ? error.message : String(error)}` });
+            }
+        }
+        return failures;
     }
     private async smartFilters(): Promise<any[]> {
         const rows = await this.client.request('/Filter');

@@ -1,5 +1,5 @@
 import { parseResponse } from '../../../src/Kavya/SearchCore';
-export const defaults = { kavitaAddress: 'https://demo.kavitareader.com', pageSize: 40, showOnDeck: true, showRecentlyUpdated: true, showNewlyAdded: true, showReadingLists: true, showSmartFilters: false, excludeUnsupportedLibrary: false, enableRecursiveSearch: false };
+export const defaults = { kavitaAddress: 'https://demo.kavitareader.com', pageSize: 40, showOnDeck: true, showRecentlyUpdated: true, showNewlyAdded: true, showReadingLists: true, showSmartFilters: false, enableManagedCollections: false, excludeUnsupportedLibrary: false, enableRecursiveSearch: false };
 export type Options = typeof defaults;
 export const option = <K extends keyof Options>(key: K): Options[K] => (Application.getState(key) as Options[K] | undefined) ?? defaults[key];
 export const apiKey = () => String(Application.getSecureState('kavitaAPIKey') ?? '').trim();
