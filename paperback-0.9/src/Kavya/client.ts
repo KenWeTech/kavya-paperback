@@ -1,4 +1,4 @@
-import { parseResponse } from '../../../src/Kavya/SearchCore';
+import { coverUrl, parseResponse } from '../../../src/Kavya/SearchCore';
 export const defaults = { kavitaAddress: 'https://demo.kavitareader.com', pageSize: 40, showOnDeck: true, showRecentlyUpdated: true, showNewlyAdded: true, showReadingLists: true, showSmartFilters: false, showCollections: false, enableManagedCollections: false, excludeUnsupportedLibrary: false, enableRecursiveSearch: false };
 export type Options = typeof defaults;
 export const option = <K extends keyof Options>(key: K): Options[K] => (Application.getState(key) as Options[K] | undefined) ?? defaults[key];
@@ -75,6 +75,6 @@ export class Client {
         }
         return pages.join('\n');
     }
-    cover(id: string) { const list = id.startsWith('rl-'); return `${server()}/Image/${list ? 'readinglist-cover?readingListId=' + id.slice(3) : 'series-cover?seriesId=' + id}&apiKey=${encodeURIComponent(apiKey())}`; }
+    cover(id: string) { return coverUrl({ url: server(), key: apiKey() }, id); }
     image(id: string, page: number) { return `${server()}/Reader/image?chapterId=${encodeURIComponent(id)}&page=${page}&apiKey=${encodeURIComponent(apiKey())}&extractPdf=true`; }
 }

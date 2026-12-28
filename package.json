@@ -1,7 +1,7 @@
 {
   "name": "extensions-main",
   "repositoryName": "KenWeTech's Extensions",
-  "version": "1.3.8",
+  "version": "1.3.9",
   "description": "KenWeTech's Fork of the Paperback extension repository",
   "main": "index.js",
   "scripts": {

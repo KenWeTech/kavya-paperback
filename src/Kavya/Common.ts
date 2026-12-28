@@ -9,6 +9,8 @@ import {
 	TagSection
 } from '@paperback/types';
 
+import { coverUrl } from './SearchCore';
+
 const KAVITA_PUBLICATION_STATUS: any = {
 	0: 'Ongoing',
 	1: 'Hiatus',
@@ -130,7 +132,7 @@ export async function getSeriesDetails(mangaId: string, requestManager: RequestM
 	}
 
 	return {
-		image: `${kavitaAPI.url}/image/series-cover?seriesId=${mangaId}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
+		image: coverUrl(kavitaAPI, mangaId),
 		artist: artists.join(', '),
 		author: authors.join(', '),
 		desc: (metadataResult.summary ?? '').replace(/<[^>]+>/g, ''),
@@ -178,7 +180,7 @@ export async function getReadingListDetails(mangaId: string, requestManager: Req
 	}
 
 	return {
-		image: `${kavitaAPI.url}/image/readinglist-cover?readingListId=${readingListId}&apiKey=${encodeURIComponent(kavitaAPI.key)}`,
+		image: coverUrl(kavitaAPI, mangaId),
 		artist: artists.join(', '),
 		author: authors.join(', '),
 		desc: "",
@@ -213,6 +215,8 @@ export const DEFAULT_VALUES: any = {
 	showRecentlyUpdated: true,
 	showNewlyAdded: true,
 	showReadingLists: true,
+	showSmartFilters: false,
+	showCollections: false,
 	excludeUnsupportedLibrary: false,
 	
 	enableRecursiveSearch: false
@@ -252,6 +256,8 @@ export async function getOptions(
 	showRecentlyUpdated: boolean;
 	showNewlyAdded: boolean;
 	showReadingLists: boolean;
+	showSmartFilters: boolean;
+	showCollections: boolean;
 	excludeUnsupportedLibrary: boolean;
 	enableRecursiveSearch: boolean;
 }> {
@@ -261,9 +267,11 @@ export async function getOptions(
 	const showRecentlyUpdated = (await stateManager.retrieve('showRecentlyUpdated') as boolean) ?? DEFAULT_VALUES.showRecentlyUpdated;
 	const showNewlyAdded = (await stateManager.retrieve('showNewlyAdded') as boolean) ?? DEFAULT_VALUES.showNewlyAdded;
 	const showReadingLists = (await stateManager.retrieve('showReadingLists') as boolean) ?? DEFAULT_VALUES.showReadingLists;
+	const showSmartFilters = (await stateManager.retrieve('showSmartFilters') as boolean) ?? DEFAULT_VALUES.showSmartFilters;
+	const showCollections = (await stateManager.retrieve('showCollections') as boolean) ?? DEFAULT_VALUES.showCollections;
 	const excludeUnsupportedLibrary = (await stateManager.retrieve('excludeUnsupportedLibrary') as boolean) ?? DEFAULT_VALUES.excludeUnsupportedLibrary;
 
 	const enableRecursiveSearch = (await stateManager.retrieve('enableRecursiveSearch') as boolean) ?? DEFAULT_VALUES.enableRecursiveSearch;
 
-	return { pageSize, showOnDeck, showRecentlyUpdated, showNewlyAdded, showReadingLists, excludeUnsupportedLibrary, enableRecursiveSearch };
+	return { pageSize, showOnDeck, showRecentlyUpdated, showNewlyAdded, showReadingLists, showSmartFilters, showCollections, excludeUnsupportedLibrary, enableRecursiveSearch };
 }

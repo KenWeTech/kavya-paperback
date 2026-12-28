@@ -1,7 +1,7 @@
 import { RequestManager, SearchRequest, SourceStateManager } from '@paperback/types';
 import { CacheManager } from './CacheManager';
 import { KavitaRequestInterceptor, getKavitaAPI, getOptions, getServerUnavailableMangaTiles } from './Common';
-import { ApiRequest, idOf, findSeries, pageResults, parseResponse, unsupported } from './SearchCore';
+import { ApiRequest, coverUrl, idOf, findSeries, pageResults, parseResponse, unsupported } from './SearchCore';
 
 export async function searchRequest(query: SearchRequest, metadata: any, manager: RequestManager, interceptor: KavitaRequestInterceptor, state: SourceStateManager, cache: CacheManager) {
     if (!(await interceptor.isServerAvailable())) return App.createPagedResults({ results: getServerUnavailableMangaTiles() });
@@ -24,6 +24,6 @@ export async function searchRequest(query: SearchRequest, metadata: any, manager
     const result = pageResults<any>(rows, page, options.pageSize);
     return App.createPagedResults({ results: result.items.map(row => {
         const id = idOf(row);
-        return App.createPartialSourceManga({ mangaId: String(id), title: row.name ?? row.seriesName, subtitle: undefined, image: `${api.url}/image/series-cover?seriesId=${id}&apiKey=${encodeURIComponent(api.key)}` });
+        return App.createPartialSourceManga({ mangaId: String(id), title: row.name ?? row.seriesName, subtitle: undefined, image: coverUrl(api, String(id)) });
     }), metadata: result.metadata });
 }
