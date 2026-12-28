@@ -4,8 +4,12 @@ import type { SearchTag } from '../../../src/Kavya/SearchCore';
 export interface Filters extends JSONObject { tags?: SearchTag[] }
 export type TagGroup = { id: string; title: string; tags: SearchTag[] };
 export class SettingsForm extends Form {
-    private toggle(key: keyof Options, title: string) {
-        return ToggleRow(key, { title, value: Boolean(option(key)), onValueChange: closureSelector(this, key, async value => { Application.setState(value, key); }) });
+    private toggle(key: keyof Options, title: string, refreshDiscover = true) {
+        return ToggleRow(key, { title, value: Boolean(option(key)), onValueChange: closureSelector(this, key, async value => {
+            if (Boolean(option(key)) === value) return;
+            Application.setState(value, key);
+            if (refreshDiscover) Application.invalidateDiscoverSections();
+        }) });
     }
     override getSections(): FormSectionElement<unknown>[] {
         return [Section({ id: 'server', header: 'Server Settings' }, [
@@ -13,8 +17,8 @@ export class SettingsForm extends Form {
             InputRow('key', { title: 'Auth Key', value: apiKey(), isSecureEntry: true, onValueChange: closureSelector(this, 'key', async value => { Application.setSecureState(value.trim(), 'kavitaAPIKey'); }) }),
             InputRow('pageSize', { title: 'Page Size', value: String(option('pageSize')), onValueChange: closureSelector(this, 'pageSize', async value => { const n = Number(value); Application.setState(Number.isInteger(n) && n > 0 ? Math.min(n, 200) : 40, 'pageSize'); }) }),
         ]), Section({ id: 'browse', header: 'Source Options' }, [
-            this.toggle('showOnDeck', 'Show On Deck'), this.toggle('showRecentlyUpdated', 'Show Recently Updated'), this.toggle('showNewlyAdded', 'Show Newly Added'), this.toggle('showReadingLists', 'Show Reading Lists'), this.toggle('excludeUnsupportedLibrary', 'Exclude Book & Novel Type Libraries'),
-        ]), Section({ id: 'search', header: 'Search' }, [this.toggle('enableRecursiveSearch', 'Enable Recursive Search')])];
+            this.toggle('showOnDeck', 'Show On Deck'), this.toggle('showRecentlyUpdated', 'Show Recently Updated'), this.toggle('showNewlyAdded', 'Show Newly Added'), this.toggle('showReadingLists', 'Show Reading Lists'), this.toggle('showSmartFilters', 'Show Smart Filters'), this.toggle('excludeUnsupportedLibrary', 'Exclude Book & Novel Type Libraries'),
+        ]), Section({ id: 'search', header: 'Search' }, [this.toggle('enableRecursiveSearch', 'Enable Recursive Search', false)])];
     }
 }
 export class SearchForm extends AdvancedSearchForm {
