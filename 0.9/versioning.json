@@ -1,5 +1,5 @@
 {
-  "buildTime": "2026-12-28T01:25:32.570Z",
+  "buildTime": "2026-12-28T01:56:56.334Z",
   "builtWith": {
     "toolchain": "1.0.0-alpha.95",
     "types": "1.0.0-alpha.95"
@@ -11,7 +11,7 @@
   "sources": [
     {
       "name": "Kavya",
-      "version": "2.0.6",
+      "version": "2.0.7",
       "description": "Kavita client extension for Paperback",
       "icon": "icon.png",
       "language": "en",
@@ -21,7 +21,8 @@
         2,
         64,
         4,
-        32
+        32,
+        8
       ],
       "badges": [],
       "developers": [
