@@ -6,6 +6,95 @@ export const option = <K extends keyof Options>(key: K): Options[K] => (Applicat
 export const apiKey = () => String(Application.getSecureState('kavitaAPIKey') ?? '').trim();
 export const server = () => String(option('kavitaAddress')).trim().replace(/\/+$/, '').replace(/\/api$/i, '') + '/api';
 export const pageSize = () => { const n = Number(option('pageSize')); return Number.isInteger(n) && n > 0 ? Math.min(n, 200) : 40; };
+type TocEntry = { title?: unknown; part?: unknown; page?: unknown; children?: unknown };
+const htmlEscape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const decodeEntities = (value: string) => value.replace(/&(?:amp|#38|#x26);/gi, '&').replace(/&(?:quot|#34);/gi, '"').replace(/&(?:apos|#39);/gi, "'").replace(/&#(?:x([\da-f]+)|(\d+));/gi, (original, hex, dec) => {
+    const n = hex ? parseInt(hex, 16) : Number(dec);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : original;
+});
+const decodePart = (value: string) => { try { return decodeURIComponent(value); } catch { return value; } };
+const attr = (tag: string, name: string): string | undefined => {
+    const match = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+    return match ? decodeEntities(match[1] ?? match[2] ?? match[3] ?? '') : undefined;
+};
+const htmlTags = /<!--[\s\S]*?-->|<(?:style|script)\b[^>]*>[\s\S]*?<\/(?:style|script)\s*>|<svg\b[^>]*>[\s\S]*?<\/svg\s*>|<[a-zA-Z][\w:-]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+const anchorKey = (tag: string) => /^<(?:style|script|svg)\b/i.test(tag) || tag.startsWith('<!--') ? undefined : attr(tag, 'id') || (/^<a\b/i.test(tag) ? attr(tag, 'name') : undefined);
+export function linkBookPages(pages: string[], toc: unknown, bookId: string): string {
+    const prefix = `kavya-book-${bookId}-`;
+    const pageAnchor = (page: number) => `${prefix}p${page}`;
+    const anchors = pages.map(() => new Map<string, string>());
+    const counts = new Map<string, number>();
+    const occupied = new Set<string>();
+    for (const html of pages) for (const match of html.matchAll(htmlTags)) {
+        const key = anchorKey(match[0]);
+        if (key) { counts.set(key, (counts.get(key) ?? 0) + 1); occupied.add(key); }
+    }
+    const validPage = (value: unknown): number | undefined => {
+        if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return undefined;
+        const n = Number(value);
+        return Number.isSafeInteger(n) && n >= 0 && n < pages.length ? n : undefined;
+    };
+    const contents = pages.map((html, page) => {
+        let index = 0;
+        return html.replace(htmlTags, tag => {
+            const key = anchorKey(tag);
+            if (!key || anchors[page]!.has(key)) return tag;
+            if (counts.get(key) === 1) { anchors[page]!.set(key, key); return tag; }
+            if (!/^<(?:h[1-6]|p|div|span|a|section|article|li|blockquote|td|th)\b/i.test(tag) || /\/\s*>$/.test(tag)) return tag;
+            let target: string;
+            do { target = `${pageAnchor(page)}-a${index++}`; } while (occupied.has(target));
+            occupied.add(target);
+            anchors[page]!.set(key, target);
+            return `${tag}<span id="${target}"></span>`;
+        });
+    });
+    const targetFor = (page: number, part?: string) => {
+        const key = part?.replace(/^#/, '');
+        return (key && (anchors[page]?.get(key) ?? anchors[page]?.get(decodePart(key)))) || pageAnchor(page);
+    };
+    const uniqueTarget = (part: string) => {
+        const key = decodePart(part);
+        const matches = anchors.flatMap(map => map.has(key) ? [map.get(key)!] : []);
+        return matches.length === 1 ? matches[0] : undefined;
+    };
+    const fragmentHref = (target: string) => `#${htmlEscape(encodeURIComponent(target))}`;
+    let embeddedToc = false;
+    const rewritten = contents.map((html, page) => {
+        let linked = 0;
+        const updated = html.replace(htmlTags, tag => {
+            if (!/^<a\b/i.test(tag)) return tag;
+            const href = attr(tag, 'href');
+            const pageAttr = attr(tag, 'kavita-page');
+            const partAttr = attr(tag, 'kavita-part');
+            let target: string | undefined;
+            const dest = validPage(pageAttr);
+            const fragment = href?.startsWith('#') ? href.slice(1) : undefined;
+            if (dest !== undefined) target = targetFor(dest, partAttr || fragment);
+            else if (pageAttr === undefined && partAttr && (!href || href.startsWith('#') || href === 'javascript:void(0)')) target = targetFor(page, partAttr);
+            else if (fragment) target = anchors[page]?.get(fragment) ?? anchors[page]?.get(decodePart(fragment)) ?? uniqueTarget(fragment);
+            if (!target) return tag;
+            linked++;
+            const clean = tag.replace(/\s(?:href|target|kavita-page|kavita-part)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+            return clean.replace(/>$/, ` href="${fragmentHref(target)}">`);
+        });
+        if (linked && (/<nav\b[^>]*(?:epub:type\s*=\s*["']toc["']|role\s*=\s*["']doc-toc["'])/i.test(html) || /<(?:h[1-6]|title)\b[^>]*>\s*(?:table\s+of\s+)?contents\s*<\//i.test(html))) embeddedToc = true;
+        return updated;
+    });
+    const renderToc = (entries: unknown, depth = 0): string => {
+        if (!Array.isArray(entries) || depth > 20) return '';
+        const items = entries.map((entry: TocEntry) => {
+            if (!entry || typeof entry !== 'object') return '';
+            const page = validPage(entry.page), title = typeof entry.title === 'string' ? entry.title.trim() : '';
+            const children = renderToc(entry.children, depth + 1);
+            if (page === undefined || !title) return children;
+            const part = typeof entry.part === 'string' ? entry.part : undefined;
+            return `<li><a href="${fragmentHref(targetFor(page, part))}">${htmlEscape(title)}</a>${children}</li>`;
+        }).filter(Boolean).join('');
+        return items ? `<ul>${items}</ul>` : '';
+    };
+    const links = embeddedToc ? '' : renderToc(toc);
+    return (links ? `<nav aria-label="Table of contents"><h2>Table of Contents</h2>${links}</nav>\n` : '') + rewritten.map((html, page) => `<section id="${pageAnchor(page)}">${html}</section>`).join('\n');
+}
 export class Client {
     private session?: { url: string; key: string; token: string };
     private pending?: { url: string; key: string; promise: Promise<string> };
@@ -74,7 +163,9 @@ export class Client {
                 pages.push(html);
             }
         }
-        return pages.join('\n');
+        let toc: unknown;
+        try { toc = await this.request(root + '/chapters'); } catch {}
+        return linkBookPages(pages, toc, id);
     }
     cover(id: string) { return coverUrl({ url: server(), key: apiKey() }, id); }
     image(id: string, page: number) { return `${server()}/Reader/image?chapterId=${encodeURIComponent(id)}&page=${page}&apiKey=${encodeURIComponent(apiKey())}&extractPdf=true`; }

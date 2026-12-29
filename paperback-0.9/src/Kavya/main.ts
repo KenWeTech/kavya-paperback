@@ -379,7 +379,7 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
             const prefix = count === 1 && !sourceManga.mangaId.startsWith('rl-') ? 'Book' : row.special ? 'Special book' : n !== undefined ? `Book ${n}` : 'Book';
             title = name ? `${prefix} — ${name}` : prefix;
         }
-        const chapter: Chapter = { chapterId: row.id, sourceManga, langCode: 'en', chapNum: bookNumber ?? row.number, ...(bookNumber === undefined ? { volume: row.volume } : {}), title, sortingIndex: index, ...(Number.isFinite(row.time.getTime()) ? { publishDate: row.time } : {}), additionalInfo: { 'Kavita Progress': book ? label : row.group } };
+        const chapter: Chapter = { chapterId: row.id, sourceManga, langCode: 'en', chapNum: bookNumber ?? row.number, volume: row.volume, title, sortingIndex: index, ...(Number.isFinite(row.time.getTime()) ? { publishDate: row.time } : {}), additionalInfo: { 'Kavita Progress': book ? label : row.group } };
         if (display === 'version') chapter.version = label;
         else if (display === 'title') chapter.title = `${title || `${row.special ? 'Special' : 'Chapter'} ${row.number}`} · ${label}`;
         return chapter;
