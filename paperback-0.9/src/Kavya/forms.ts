@@ -45,9 +45,9 @@ export class ProgressForm extends Form {
     private rating: string;
     private review: string;
     private status = '';
-    constructor(private details: any, private submit: (rating: number, review: string) => Promise<void>) { super(); this.rating = String(details.userRating ?? 0); this.review = details.userReview ?? ''; }
+    constructor(private details: any, private submit: (rating: number, review: string) => Promise<void>, private books?: { read: boolean }[]) { super(); this.rating = String(details.userRating ?? 0); this.review = details.userReview ?? ''; }
     override getSections(): FormSectionElement<unknown>[] {
-        return [Section({ id: 'info', header: 'Info' }, [LabelRow('series', { title: 'Series ID', value: String(this.details.id) }), LabelRow('library', { title: 'Library ID', value: String(this.details.libraryId) }), LabelRow('pages', { title: 'Pages Read', value: `${this.details.pagesRead} / ${this.details.pages}` })]), Section({ id: 'review', header: 'Rating & Review', footer: this.status }, [
+        return [Section({ id: 'info', header: 'Info' }, [LabelRow('series', { title: 'Series ID', value: String(this.details.id) }), LabelRow('library', { title: 'Library ID', value: String(this.details.libraryId) }), (this.books ? LabelRow('pages', { title: 'Books Read', value: `${this.books.filter(row => row.read).length} / ${this.books.length}` }) : LabelRow('pages', { title: 'Pages Read', value: `${this.details.pagesRead} / ${this.details.pages}` }))]), Section({ id: 'review', header: 'Rating & Review', footer: this.status }, [
             InputRow('rating', { title: 'Rating (0–5)', value: this.rating, onValueChange: closureSelector(this, 'rating', async value => { this.rating = value; }) }),
             InputRow('reviewText', { title: 'Review', value: this.review, onValueChange: closureSelector(this, 'reviewText', async value => { this.review = value; }) }),
             ButtonRow('save', { title: 'Save', onSelect: closureSelector(this, 'save', async () => { try { const rating = Number(this.rating); if (!Number.isFinite(rating) || rating < 0 || rating > 5) throw new Error('Enter a rating from 0 to 5.'); await this.submit(rating, this.review); this.status = 'Saved'; } catch (e) { this.status = String(e); } this.reloadForm(); }) }),
@@ -56,8 +56,8 @@ export class ProgressForm extends Form {
 }
 
 export class ReadingListProgressForm extends Form {
-    constructor(private rows: { read: boolean }[]) { super(); }
+    constructor(private rows: { read: boolean }[], private books = false) { super(); }
     override getSections(): FormSectionElement<unknown>[] {
-        return [Section({ id: 'readingList', header: 'Reading List' }, [LabelRow('read', { title: 'Chapters Read', value: `${this.rows.filter(row => row.read).length} / ${this.rows.length}` })])];
+        return [Section({ id: 'readingList', header: 'Reading List' }, [LabelRow('read', { title: this.books ? 'Books Read' : 'Chapters Read', value: `${this.rows.filter(row => row.read).length} / ${this.rows.length}` })])];
     }
 }
