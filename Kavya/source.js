@@ -764,7 +764,7 @@ var _Sources = (() => {
     const ids = new Set(right.map(idOf));
     return left.filter((row) => ids.has(idOf(row)));
   }
-  async function findSeries(request, query, recursive, excluded) {
+  async function findSeries(request, query, recursive, excluded, includeAuthors = false) {
     const title = (query.title ?? "").trim();
     const tags = query.includedTags ?? [];
     const allowed = (row) => !excluded.has(String(row.libraryId));
@@ -773,6 +773,13 @@ var _Sources = (() => {
       const result = await request(`/Search/search?queryString=${encodeURIComponent(title)}&includeChapterAndFiles=false`);
       const found = /* @__PURE__ */ new Map();
       for (const row of result?.series ?? []) found.set(idOf(row), row);
+      if (includeAuthors && !recursive) {
+        const ids = [...new Set((result?.persons ?? []).map((person) => String(person.id)).filter((id) => /^[1-9]\d*$/.test(id)))];
+        if (ids.length) {
+          const rows = await filterSeries(request, ids.map((value) => ({ field: 17, comparison: 5, value: String(value) })), 0);
+          for (const row of rows) if (!found.has(idOf(row))) found.set(idOf(row), row);
+        }
+      }
       if (recursive) {
         const jobs = [];
         for (const [category, field] of [["genres", 18], ["tags", 6]]) {
