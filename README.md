@@ -12,7 +12,7 @@ Kavya was originally developed by [ACK72 (aitopu34)](https://github.com/ACK72). 
 
 -----
 
-# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.9-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.10_(PB_0.9)-blue.svg)
+# Kavya ![PB 0.8](https://img.shields.io/badge/version-1.3.9-green.svg) ![PB 0.9](https://img.shields.io/badge/version-2.0.13_(PB_0.9)-blue.svg)
 
 Kavya, a [Kavita](https://www.kavitareader.com/) client extension for [Paperback](https://paperback.moe/).
 
@@ -33,7 +33,7 @@ You can install the Kavya Paperback extension from the repository that matches y
 | Paperback Version | Kavya Version | Installation URL |
 |---|---|---|
 | 0.8 | 1.3.9 | [`https://KenWeTech.github.io/kavya-paperback`](https://KenWeTech.github.io/kavya-paperback) |
-| 0.9 | 2.0.10 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
+| 0.9 | 2.0.13 | [`https://KenWeTech.github.io/kavya-paperback/0.9`](https://KenWeTech.github.io/kavya-paperback/0.9) |
 
 Open the appropriate link, add the repository to Paperback and install Kavya. Existing Paperback 0.8 users can continue using the original repository URL. Paperback 0.9 uses a separate repository built for its native extension SDK.
 

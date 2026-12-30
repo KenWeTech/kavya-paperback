@@ -37,7 +37,7 @@ function intersect(left: any[], right: any[]): any[] {
     const ids = new Set(right.map(idOf));
     return left.filter(row => ids.has(idOf(row)));
 }
-export async function findSeries(request: ApiRequest, query: SearchInput, recursive: boolean, excluded: Set<string>): Promise<any[]> {
+export async function findSeries(request: ApiRequest, query: SearchInput, recursive: boolean, excluded: Set<string>, includeAuthors = false): Promise<any[]> {
     const title = (query.title ?? '').trim();
     const tags = query.includedTags ?? [];
     const allowed = (row: any) => !excluded.has(String(row.libraryId));
@@ -46,6 +46,13 @@ export async function findSeries(request: ApiRequest, query: SearchInput, recurs
         const result = await request(`/Search/search?queryString=${encodeURIComponent(title)}&includeChapterAndFiles=false`);
         const found = new Map<string, any>();
         for (const row of result?.series ?? []) found.set(idOf(row), row);
+        if (includeAuthors && !recursive) {
+            const ids = [...new Set<string>((result?.persons ?? []).map((person: any) => String(person.id)).filter((id: string) => /^[1-9]\d*$/.test(id)))];
+            if (ids.length) {
+                const rows = await filterSeries(request, ids.map(value => ({ field: 17, comparison: 5, value: String(value) })), 0);
+                for (const row of rows) if (!found.has(idOf(row))) found.set(idOf(row), row);
+            }
+        }
         if (recursive) {
             const jobs: (() => Promise<any[]>)[] = [];
             for (const [category, field] of [['genres', 18], ['tags', 6]] as const) {

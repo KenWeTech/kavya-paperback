@@ -5,7 +5,7 @@ import { SettingsForm, SearchForm, ProgressForm, ReadingListProgressForm, type F
 import { findSeries, idOf, filterBody, pageResults, personTag, unsupported } from '../../../src/Kavya/SearchCore';
 
 type Page = { page: number };
-type Row = { bookTitle?: string; bookNumber?: number; format?: ReaderFormat; lastReadTime?: Date; id: string; number: number; volume: number; title: string; time: Date; group: string; special: boolean; read: boolean; seriesId: number; volumeId: number; pages: number; pagesRead: unknown; order: number };
+type Row = { libraryType?: number; bookTitle?: string; bookNumber?: number; format?: ReaderFormat; lastReadTime?: Date; id: string; number: number; volume: number; title: string; time: Date; group: string; special: boolean; read: boolean; seriesId: number; volumeId: number; pages: number; pagesRead: unknown; order: number };
 const progressDate = (value: unknown): Date | undefined => {
     if (typeof value !== 'string' || !value || value.startsWith('0001-')) return undefined;
     const date = new Date(value);
@@ -46,6 +46,13 @@ const bookName = (...values: unknown[]): string | undefined => {
     return undefined;
 };
 const isBook = (row: Row, source: SourceManga) => row.format === 'epub' || (!row.format && source.mangaInfo.contentType === 'novel');
+const libraryType = (value: unknown): number | undefined => {
+    if (value == null || value === '') return undefined;
+    const type = Number(value);
+    return Number.isInteger(type) && type >= 0 && type <= 5 ? type : undefined;
+};
+const bookKind = (type?: number): string | undefined => type === 2 ? 'Book' : type === 4 ? 'Light Novel' : undefined;
+const rowBookKind = (row: Row, source: SourceManga) => row.libraryType !== undefined ? bookKind(row.libraryType) : source.mangaInfo.additionalInfo?.['Library Type'];
 const bookNumbers = (rows: Row[], source: SourceManga): Map<string, number> => {
     if (!rows.length || !rows.every(row => isBook(row, source))) return new Map();
     const list = source.mangaId.startsWith('rl-');
@@ -106,7 +113,7 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
             return rows.length >= size ? { items, metadata: { page: page + 1 } } : { items };
         }
         const key = JSON.stringify([server(), apiKey(), option('excludeUnsupportedLibrary'), option('enableRecursiveSearch'), size, title, tags]);
-        if (!page || this.searchCache?.key !== key || Date.now() - this.searchCache.time > 180000) this.searchCache = { key, rows: await findSeries(this.client.request, { title, includedTags: tags }, option('enableRecursiveSearch'), await this.excluded()), time: Date.now() };
+        if (!page || this.searchCache?.key !== key || Date.now() - this.searchCache.time > 180000) this.searchCache = { key, rows: await findSeries(this.client.request, { title, includedTags: tags }, option('enableRecursiveSearch'), await this.excluded(), true), time: Date.now() };
         const result = pageResults(this.searchCache.rows, page, size);
         const items = result.items.map(row => this.tile(row));
         return result.metadata ? { items, metadata: result.metadata } : { items };
@@ -320,6 +327,10 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
         const group = (category: string) => ({ id: category, title: category, tags: (meta?.[category] ?? []).map((tag: any) => ({ id: `${category}-${tag.id}`, title: tag.title })) });
         const contentType = await this.contentType(mangaId, series);
         const mangaInfo: MangaInfo = { contentType, primaryTitle: list ? series.title : series.name, secondaryTitles: [], thumbnailUrl: this.client.cover(mangaId), synopsis: (meta?.summary ?? '').replace(/<[^>]+>/g, ''), author: (meta?.writers ?? []).map((p: any) => p.name).join(', '), artist: (meta?.pencillers ?? []).map((p: any) => p.name).join(', '), status: statuses[meta?.publicationStatus] ?? 'Unknown', rating: series.userRating, contentRating: pbconfig.contentRating, tagGroups: list ? [] : [group('genres'), group('tags')] };
+        if (!list && contentType === 'novel') {
+            const kind = bookKind(await this.seriesLibraryType(series).catch(() => undefined));
+            if (kind) mangaInfo.additionalInfo = { ...mangaInfo.additionalInfo, 'Library Type': kind };
+        }
         return { mangaId, mangaInfo }; 
     }
     private async contentType(id: string, series?: any, rows?: Row[]): Promise<NonNullable<MangaInfo['contentType']>> {
@@ -344,9 +355,25 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
         const library = details?.libraryType == null ? (await this.client.request('/Library/libraries')).find((row: any) => String(row.id) === String(details?.libraryId)) : { type: details.libraryType };
         return library && unsupported(library) ? 'novel' : 'comic';
     }
+    private async seriesLibraryType(series: any): Promise<number | undefined> {
+        const direct = libraryType(series?.libraryType);
+        if (direct !== undefined) return direct;
+        if (!positiveId(series?.libraryId)) return undefined;
+        const libraries = await this.client.request('/Library/libraries');
+        return libraryType(libraries.find((row: any) => String(row.id) === String(series.libraryId))?.type);
+    }
     private async refreshedSource(sourceManga: SourceManga, rows: Row[]): Promise<SourceManga> {
         const contentType = await this.contentType(sourceManga.mangaId, undefined, rows).catch(() => sourceManga.mangaInfo.contentType ?? 'comic');
-        return { ...sourceManga, mangaInfo: { ...sourceManga.mangaInfo, contentType, contentRating: pbconfig.contentRating, thumbnailUrl: this.client.cover(sourceManga.mangaId) } };
+        const additionalInfo = { ...sourceManga.mangaInfo.additionalInfo };
+        if (contentType === 'novel' && !sourceManga.mangaId.startsWith('rl-')) {
+            try {
+                const type = await this.seriesLibraryType(await this.client.request(`/Series/${encodeURIComponent(sourceManga.mangaId)}`));
+                const kind = bookKind(type);
+                if (kind) additionalInfo['Library Type'] = kind;
+                else if (type !== undefined) delete additionalInfo['Library Type'];
+            } catch {}
+        }
+        return { ...sourceManga, mangaInfo: { ...sourceManga.mangaInfo, contentType, contentRating: pbconfig.contentRating, thumbnailUrl: this.client.cover(sourceManga.mangaId), ...(Object.keys(additionalInfo).length || sourceManga.mangaInfo.additionalInfo ? { additionalInfo } : {}) } };
     }
     private async chapters(id: string): Promise<Row[]> {
         if (id.startsWith('rl-')) {
@@ -356,7 +383,7 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
                 const pages = r.chapter?.pages ?? r.pagesTotal, pagesRead = r.pagesRead ?? r.chapter?.pagesRead;
                 const volume = Number(r.volume?.minNumber ?? r.volume?.name ?? r.volumeNumber);
                 const number = Number(r.chapter?.minNumber ?? r.chapterNumber);
-                return { id: String(r.chapterId), format, bookTitle: bookName(r.chapter?.titleName, r.chapterTitleName, r.title, r.seriesName), bookNumber: volume > 0 ? volume : number > 0 ? number : undefined, lastReadTime: progressDate(r.lastReadingProgressUtc ?? r.chapter?.lastReadingProgressUtc ?? r.lastReadingProgress), number: r.order + 1, volume: 0, title: `${r.seriesName} #${r.chapterNumber ?? r.chapter?.range ?? ''}`, time: new Date(r.releaseDate ?? r.chapter?.releaseDate), group: `${(r.chapter?.isSpecial ?? r.isSpecial) ? 'Specials · ' : ''}${pages} pages${pagesRead === 0 ? '' : completed(pagesRead, pages) ? ' · Read' : ` · Reading ${pagesRead} page`}`, special: false, read: completed(pagesRead, pages), seriesId: r.seriesId, volumeId: r.volumeId, pages, pagesRead, order: r.order };
+                return { id: String(r.chapterId), libraryType: libraryType(r.libraryType), format, bookTitle: bookName(r.chapter?.titleName, r.chapterTitleName, r.title, r.seriesName), bookNumber: volume > 0 ? volume : number > 0 ? number : undefined, lastReadTime: progressDate(r.lastReadingProgressUtc ?? r.chapter?.lastReadingProgressUtc ?? r.lastReadingProgress), number: r.order + 1, volume: 0, title: `${r.seriesName} #${r.chapterNumber ?? r.chapter?.range ?? ''}`, time: new Date(r.releaseDate ?? r.chapter?.releaseDate), group: `${(r.chapter?.isSpecial ?? r.isSpecial) ? 'Specials · ' : ''}${pages} pages${pagesRead === 0 ? '' : completed(pagesRead, pages) ? ' · Read' : ` · Reading ${pagesRead} page`}`, special: false, read: completed(pagesRead, pages), seriesId: r.seriesId, volumeId: r.volumeId, pages, pagesRead, order: r.order };
             }).sort((a: Row, b: Row) => a.order - b.order);
         }
         const volumes = await this.client.request(`/Series/volumes?seriesId=${encodeURIComponent(id)}`);
@@ -373,13 +400,27 @@ export class KavyaExtension implements ExtensionImpl<typeof pbconfig> {
         const book = isBook(row, sourceManga), bookNumber = numbers.get(row.id);
         const label = chapterProgressLabel(row.pagesRead, row.pages, book);
         let title = row.title;
+        let volume = row.volume;
         if (book) {
             const name = row.bookTitle || (!sourceManga.mangaId.startsWith('rl-') && count === 1 ? sourceManga.mangaInfo.primaryTitle : undefined);
             const n = row.bookNumber ?? (row.special ? undefined : bookNumber);
-            const prefix = count === 1 && !sourceManga.mangaId.startsWith('rl-') ? 'Book' : row.special ? 'Special book' : n !== undefined ? `Book ${n}` : 'Book';
-            title = name ? `${prefix} — ${name}` : prefix;
+            const kind = rowBookKind(row, sourceManga);
+            const list = sourceManga.mangaId.startsWith('rl-');
+            if (kind === 'Light Novel') {
+                const prefix = row.special ? 'Special volume' : n !== undefined ? `Volume ${n}` : 'Light Novel';
+                title = name ? `${prefix} — ${name}` : prefix;
+                if (!list && !row.special && n !== undefined && volume === 0) volume = n;
+            } else if (kind === 'Book') {
+                volume = 0;
+                const standalone = count === 1 && !list;
+                const prefix = row.special ? 'Special book' : n !== undefined ? `Book ${n}` : 'Book';
+                title = standalone ? name || sourceManga.mangaInfo.primaryTitle : name ? `${prefix} — ${name}` : prefix;
+            } else {
+                const prefix = count === 1 && !list ? 'Book' : row.special ? 'Special book' : n !== undefined ? `Book ${n}` : 'Book';
+                title = name ? `${prefix} — ${name}` : prefix;
+            }
         }
-        const chapter: Chapter = { chapterId: row.id, sourceManga, langCode: 'en', chapNum: bookNumber ?? row.number, volume: row.volume, title, sortingIndex: index, ...(Number.isFinite(row.time.getTime()) ? { publishDate: row.time } : {}), additionalInfo: { 'Kavita Progress': book ? label : row.group } };
+        const chapter: Chapter = { chapterId: row.id, sourceManga, langCode: 'en', chapNum: bookNumber ?? row.number, volume, title, sortingIndex: index, ...(Number.isFinite(row.time.getTime()) ? { publishDate: row.time } : {}), additionalInfo: { 'Kavita Progress': book ? label : row.group } };
         if (display === 'version') chapter.version = label;
         else if (display === 'title') chapter.title = `${title || `${row.special ? 'Special' : 'Chapter'} ${row.number}`} · ${label}`;
         return chapter;
